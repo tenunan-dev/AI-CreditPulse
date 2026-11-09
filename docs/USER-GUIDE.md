@@ -26,9 +26,12 @@ Open the main window (dropdown → **Open AI CreditPulse**, or launch the app):
    a *Get key* link where applicable).
 2. Paste the credential. Which credential?
    - Most providers take an **API key** from their dashboard.
-   - **Claude Code**, **Codex**, **CommandCode** discover credentials
-     automatically from the local CLIs — their editor notes there's nothing to
-     paste.
+   - **Claude Code**, **Codex**, **OpenCode**, **CommandCode** discover credentials
+     automatically from the local CLIs/logins — their editor notes there's nothing
+     to paste. OpenCode reuses `opencode auth login`; CommandCode reuses
+     `commandcode login` (or `COMMAND_CODE_API_KEY`).
+   - **Z.ai** also reuses a key already stored by **ZCode** or **OpenCode** when
+     no `GLM_API_KEY` is set.
    - **ILMU** needs the `ilmu_session` **cookie** (browser devtools →
      Application → Cookies → copy the value). The `sk-…` API key is NOT a
      cookie. The editor states this right in the field row.
@@ -42,8 +45,8 @@ All 8 supported `.env` slot names:
 |---|---|
 | `OPENROUTER_API_KEY` | OpenRouter |
 | `DEEPSEEK_API_KEY` | DeepSeek |
-| `GLM_API_KEY` | Z.ai/GLM Coding (aliases: `ZAI_API_KEY`, `ZHIPU_API_KEY`) |
-| `OPENCODE_API_KEY` | OpenCode (multiple values cycleable) |
+| `GLM_API_KEY` | Z.ai/GLM Coding (aliases: `ZAI_API_KEY`, `ZHIPU_API_KEY`; optional — a key in ZCode/OpenCode is detected automatically) |
+| `OPENCODE_API_KEY` | OpenCode (optional; the local `opencode auth login` session is detected automatically) |
 | `NOUS_PORTAL_TOKEN` | Nous Portal |
 | `ILMU_CONSOLE_COOKIE`, `HERMES_CUSTOM_ILMU_COOKIE` | ILMU console |
 | `CLAUDE_CODE_OAUTH_TOKEN` | optional Claude override (keychain/CLI are tried first) |
@@ -144,4 +147,6 @@ consumed share.
 ## 10. Privacy
 
 The app talks **only** to the providers' own APIs with your credentials, from
-your machine. No telemetry, no middle server, no analytics.
+your machine. No telemetry, no middle server, no analytics. The complete
+credential-handling model (which local logins are read, what is never written,
+and the security review) is in [`../SECURITY.md`](../SECURITY.md).

@@ -198,9 +198,10 @@ let safeVocabulary: [(String) -> Bool] = [
     { $0 == "console session expired - re-paste the cookie" },
     { $0 == "no ~/.codex/auth.json" },
     { $0 == "no apiKey in auth.json" },
-    { $0 == "no ~/.commandcode/auth.json" },
+    { $0 == "no Command Code login — run `commandcode login`" },
     { $0 == "token expired — run `claude` once to refresh" },
-    { $0 == "API key refused or expired — create a new one in OpenCode Console" },
+    { $0 == "OpenCode login expired — run `opencode auth login`" },
+    { $0 == "OpenCode credential refused or expired — run `opencode auth login`, or create a key in OpenCode Console" },
     { $0 == "provider request failed (HTTP" },          // transport prefix
     { $0 == "provider request timed out" },
     { $0 == "provider unreachable" },

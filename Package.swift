@@ -11,7 +11,8 @@ let package = Package(
         .target(
             name: "AICreditPulseCore",
             path: "Sources/AICreditPulseCore",
-            resources: [.copy("Resources")]
+            resources: [.copy("Resources")],
+            linkerSettings: [.linkedLibrary("sqlite3")]
         ),
 
         // The menu bar app.

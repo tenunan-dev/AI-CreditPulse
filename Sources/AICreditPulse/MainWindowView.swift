@@ -188,6 +188,14 @@ struct MainWindowView: View {
                         Text("ILMU wants the ilmu_session cookie, not the sk- key.")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
+                    if adapter.id == "opencode" {
+                        Text("Your local OpenCode login is used automatically — a key is optional.")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                    if adapter.id == "zai" {
+                        Text("A local Z.ai key from ZCode or OpenCode is detected automatically — the field is optional.")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
                 }
                 HStack(spacing: 8) {
                     SecureKeyField(
@@ -211,7 +219,9 @@ struct MainWindowView: View {
                 }
             }
         } else {
-            Text("Auth is discovered automatically from the local CLI (nothing to paste).")
+            Text(adapter.id == "commandcode"
+                ? "Uses the local Command Code login (~/.commandcode/auth.json) — nothing to paste."
+                : "Auth is discovered automatically from the local CLI (nothing to paste).")
                 .font(.caption2).foregroundStyle(.secondary)
         }
     }

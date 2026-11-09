@@ -1,4 +1,5 @@
 import Foundation
+import SQLite3
 
 /// Read-only provider-side credential fallbacks — ports the plugin's file and
 /// macOS-keychain lookups. The .env file stays the user's primary control point
@@ -67,27 +68,147 @@ enum ModelStore {
         return (token, tokens["account_id"] as? String)
     }
 
-    /// ~/.commandcode/auth.json → apiKey (ports the commandcode adapter's lookup).
+    /// Command Code's local login, in the same order its own CLI/desktop resolves
+    /// it: `COMMAND_CODE_API_KEY`, then `~/.commandcode/auth.json` (with the
+    /// `auth.local.json` / `auth.staging.json` variants its environment switch
+    /// uses). The login is a long-lived API key, not a browser cookie: the web
+    /// console session only authorizes commandcode.ai itself, while the billing
+    /// routes require `Authorization: Bearer` and reject cookie auth.
     static func commandCodeAuth() -> String? {
-        guard let auth = readJSON(Path.home + "/.commandcode/auth.json") else { return nil }
-        if let key = auth["apiKey"] as? String, !key.isEmpty { return key }
-        if let tokens = auth["tokens"] as? [String: Any],
-           let token = tokens["access_token"] as? String, !token.isEmpty { return token }
+        let envKey = ProcessInfo.processInfo.environment["COMMAND_CODE_API_KEY"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if let envKey, !envKey.isEmpty { return envKey }
+        for name in ["auth.json", "auth.local.json", "auth.staging.json"] {
+            guard let auth = readJSON(Path.home + "/.commandcode/" + name) else { continue }
+            if let key = auth["apiKey"] as? String, !key.isEmpty { return key }
+            if let tokens = auth["tokens"] as? [String: Any],
+               let token = tokens["access_token"] as? String, !token.isEmpty { return token }
+        }
         return nil
     }
 
-    /// ~/.local/share/opencode/auth.json → opencode-go / opencode keys (ports the
-    /// opencode adapter's local fallback).
-    static func openCodeKeys() -> [String] {
+    /// Z.ai / GLM Coding API keys discovered in local coding agents, best first.
+    /// These agents sign in with a real Z.ai key, so it authenticates the same
+    /// quota and PAYG routes the `.env` key does:
+    ///   * ZCode — `~/.zcode/cli/config.json` → `provider.zai.options.apiKey`
+    ///     (plus a `Z_AI_API_KEY` carried by its MCP servers),
+    ///   * OpenCode — `~/.local/share/opencode/auth.json` → `zai.key` / OAuth
+    ///     `access`,
+    ///   * OpenCode config — `~/.config/opencode/opencode.json` →
+    ///     `provider.zai.options.apiKey`.
+    /// Read-only: the key stays where the CLI put it.
+    static func zaiKeys() -> [String] {
         var keys: [String] = []
-        guard let auth = readJSON(Path.home + "/.local/share/opencode/auth.json") else { return keys }
-        for section in ["opencode-go", "opencode"] {
-            if let sectionDict = auth[section] as? [String: Any],
-               let key = sectionDict["key"] as? String, !key.isEmpty {
-                keys.append(key)
+        func add(_ key: String?) {
+            guard let key, !key.isEmpty, !keys.contains(key) else { return }
+            keys.append(key)
+        }
+
+        if let zcode = readJSON(Path.home + "/.zcode/cli/config.json") {
+            if let options = ((zcode["provider"] as? [String: Any])?["zai"] as? [String: Any])?["options"] as? [String: Any] {
+                add(options["apiKey"] as? String)
+            }
+            if let servers = (zcode["mcp"] as? [String: Any])?["servers"] as? [String: Any] {
+                for value in servers.values {
+                    if let env = (value as? [String: Any])?["env"] as? [String: Any] {
+                        add(env["Z_AI_API_KEY"] as? String)
+                    }
+                }
             }
         }
+        if let opencode = readJSON(Path.home + "/.local/share/opencode/auth.json"),
+           let zai = opencode["zai"] as? [String: Any] {
+            add(zai["key"] as? String)
+            add(zai["access"] as? String)
+        }
+        if let config = readJSON(Path.home + "/.config/opencode/opencode.json"),
+           let options = ((config["provider"] as? [String: Any])?["zai"] as? [String: Any])?["options"] as? [String: Any] {
+            add(options["apiKey"] as? String)
+        }
         return keys
+    }
+
+    /// OpenCode credentials for the usage API, in trust order: the local CLI
+    /// login first, then anything v1 wrote to auth.json. `.env` keys are added by
+    /// the adapter ahead of these.
+    ///
+    /// A login is not a cookie: OpenCode signs in with OAuth and stores
+    /// `{type:"oauth", access, refresh, expires}`. v2 keeps that in SQLite
+    /// (`~/.local/share/opencode/opencode.db`, table `credential`,
+    /// integration `opencode`), which is why reading auth.json alone misses a
+    /// logged-in CLI. v1 kept the same shape in auth.json. Pasted credentials
+    /// are `{type:"api"|"key", key}`.
+    ///
+    /// Expired logins are withheld (the API would only 401) and reported so the
+    /// adapter can say "run `opencode auth login`" instead of "no API key".
+    /// Nothing here writes: the CLI owns these tokens.
+    static func openCodeCredentials() -> (tokens: [String], loginExpired: Bool, servers: [String: String]) {
+        var tokens: [String] = []
+        var loginExpired = false
+        var servers: [String: String] = [:]
+
+        func append(_ token: String?, server: String?) {
+            guard let token, !token.isEmpty, !tokens.contains(token) else { return }
+            tokens.append(token)
+            // OAuth logins record the Console origin they signed in to. The
+            // plan route lives under that origin (`/api/go/status`).
+            if let server, !server.isEmpty { servers[token] = server }
+        }
+        func consume(_ entry: [String: Any]) {
+            let server = (entry["metadata"] as? [String: Any])?["server"] as? String
+            if (entry["type"] as? String) == "oauth" {
+                if let raw = Norm.number(entry["expires"]) {
+                    let expiry = Date(timeIntervalSince1970: raw / 1000)
+                    if expiry <= Date() { loginExpired = true; return }
+                }
+                append(entry["access"] as? String, server: server)
+            } else {
+                append(entry["key"] as? String, server: server)
+            }
+        }
+
+        for value in openCodeSQLiteCredentialValues() {
+            guard let data = value.data(using: .utf8),
+                  let entry = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            else { continue }
+            consume(entry)
+        }
+        if let auth = readJSON(Path.home + "/.local/share/opencode/auth.json") {
+            for section in ["opencode-go", "opencode"] {
+                if let entry = auth[section] as? [String: Any] { consume(entry) }
+            }
+        }
+        return (tokens, loginExpired, servers)
+    }
+
+    /// Credential JSON blobs for OpenCode integrations from the v2 SQLite store,
+    /// opened read-only so an in-use (WAL) database is never modified.
+    private static func openCodeSQLiteCredentialValues() -> [String] {
+        let path = Path.home + "/.local/share/opencode/opencode.db"
+        guard FileManager.default.fileExists(atPath: path) else { return [] }
+        var db: OpaquePointer?
+        guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK,
+              let db else {
+            if let db { sqlite3_close(db) }
+            return []
+        }
+        defer { sqlite3_close(db) }
+        let sql = """
+            SELECT value FROM credential
+            WHERE active = 1 AND integration_id IN ('opencode', 'opencode-go')
+            """
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK,
+              let statement else { return [] }
+        defer { sqlite3_finalize(statement) }
+        var values: [String] = []
+        while sqlite3_step(statement) == SQLITE_ROW {
+            if let text = sqlite3_column_text(statement, 0) {
+                values.append(String(cString: UnsafeRawPointer(text)
+                    .assumingMemoryBound(to: CChar.self)))
+            }
+        }
+        return values
     }
 
     /// Hermes-style auth.json → Nous Portal entry as (token, optional portal base),

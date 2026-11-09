@@ -16,9 +16,9 @@ language status ("unconfigured", "expired session", "limit reached", …).
 | Codex (ChatGPT) | `~/.codex/auth.json` (local CLI login) | wham/usage of GO plan etc. |
 | OpenRouter | `OPENROUTER_API_KEY` | plan + PAYG, credits |
 | DeepSeek | `DEEPSEEK_API_KEY` | PAYG balance (USD) |
-| Z.ai / GLM Coding | `GLM_API_KEY` (aliases: `ZAI_API_KEY`, `ZHIPU_API_KEY`) | plan windows + PAYG balance |
-| OpenCode | `OPENCODE_API_KEY` (multiple cycleable keys) | plan + PAYG |
-| CommandCode | local CLI auth (`~/.cmcmd*`) | derived monthly gauge + live period |
+| Z.ai / GLM Coding | local Z.ai key from ZCode/OpenCode, or `GLM_API_KEY` (aliases: `ZAI_API_KEY`, `ZHIPU_API_KEY`) | plan windows + PAYG balance |
+| OpenCode | local OpenCode login (v2 SQLite / v1 `auth.json`), or `OPENCODE_API_KEY` (multiple cycleable keys) | plan + PAYG |
+| CommandCode | local login (`~/.commandcode/auth.json`, `auth.local.json`/`auth.staging.json`, or `COMMAND_CODE_API_KEY`) | derived monthly gauge + live period |
 | Nous Portal | `NOUS_PORTAL_TOKEN`, or Hermes `auth.json` profile merge | plan + PAYG |
 | ILMU (MYR) | `ILMU_CONSOLE_COOKIE` (or `HERMES_CUSTOM_ILMU_COOKIE`) | MYR wallet — shown as MYR, never converted/merged into USD Σ |
 
@@ -61,7 +61,8 @@ Keys live in one file, owned only by this user:
   `OPENROUTER_API_KEY=sk-or-v1-…`.
 - Changes hot-reload — no restart needed.
 - Nothing is uploaded. The file stays on this machine; the app talks to each
-  provider's own API with your keys.
+  provider's own API with your keys. See [`SECURITY.md`](SECURITY.md) for the
+  full credential-handling model.
 
 ## Build from source
 
@@ -129,6 +130,8 @@ if you download the zip.
   troubleshooting)
 - [`docs/DEVELOPER.md`](docs/DEVELOPER.md) — architecture, build system,
   test strategy, macOS 26/27 sharp edges
+- [`SECURITY.md`](SECURITY.md) — credential sources, trust boundary, network
+  destinations, and the 2026-11-09 Mimosa review
 - [`CHANGELOG.md`](CHANGELOG.md) — release history
 
 Version 0.1.0 · built with SPM, no Xcode project required.

@@ -40,10 +40,18 @@ Ported 1:1 from the Hermes Provider Usage Plugin (`backend/plugin_api.py`):
 - **Claude** — OAuth usage from the official endpoints; credential ladder
   keychain → `~/.claude` files → `.env` token; HTTP 401 ⇒ "expired credential".
 - **Codex** — wham/usage endpoint via `~/.codex/auth.json` (GO-plan semantics).
-- **OpenCode** — key-cycling on 401/403 across multiple configured keys.
+- **OpenCode** — key-cycling on 401/403 across `.env` keys plus the local CLI
+  login (v2 SQLite `credential` table, v1 `auth.json`); expired logins are
+  reported as "run `opencode auth login`". The plan badge comes from the
+  Console's `/api/go/status` (`product`), since the usage route only reports
+  rolling/weekly/monthly percentages; `access.endsAt` supplies the renewal.
 - **Z.ai** — plan quota windows + a **15-min-cached** PAYG probe that
-  classifies code `1113` / "insufficient balance".
-- **CommandCode** — three routes, one cache; derives a monthly gauge with a
+  classifies code `1113` / "insufficient balance"; keys cycle on 401/403
+  across `.env` aliases and local keys from ZCode
+  (`~/.zcode/cli/config.json`) and OpenCode (`auth.json`).
+- **CommandCode** — local login from `COMMAND_CODE_API_KEY` or
+  `~/.commandcode/auth.json` (`auth.local.json`/`auth.staging.json` variants);
+  three routes, one cache; derives a monthly gauge with a
   live-period guard.
 - **Nous** — `.env` override → Hermes `auth.json` profile-first merge.
 - **ILMU** — cookie auth, active-period grant + pack folding; explicit
@@ -70,6 +78,18 @@ never reaches the user.
   every operation at a temp file. The real key file is additionally checksummed
   before/after; a test run that so much as touched it fails. (History: an
   earlier smoke deleted the real file — never again.)
+
+### Security posture
+- All credential discovery is **read-only**: `~/.claude`, `~/.codex`,
+  `~/.commandcode`, `~/.zcode`, `~/.config/opencode`, and OpenCode's v2 SQLite
+  store (opened read-only). The app writes only its own mode-600 `.env` and
+  `custom_providers.json`.
+- Network traffic is limited to each provider's HTTPS API; there is no
+  telemetry or relay. Error copy passes through the same safe-vocabulary
+  sanitizer as the UI.
+- `SECURITY.md` carries the source-by-source table, the trust boundary, and
+  the 2026-11-09 Mimosa review (including the two false-positive
+  `git-secrets` hits on smoke-test fixtures).
 
 ### MenubarIcon (MenubarIcon.swift)
 - `resourcesBundle` resolves the SPM resource bundle **manually** — never

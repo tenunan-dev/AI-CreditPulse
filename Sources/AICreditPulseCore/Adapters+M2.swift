@@ -168,8 +168,9 @@ public struct ZAIAdapter: ProviderAdapter {
     private static let probeTTL: TimeInterval = 15 * 60
 
     struct Sample: @unchecked Sendable {
-        let error: String?        // authored transport/status reason on failure
-        let data: [String: Any]?  // the quota envelope on success
+        let key: String          // credential that produced this sample
+        let error: String?       // authored transport/status reason on failure
+        let data: [String: Any]? // the quota envelope on success
     }
 
     struct ProbeSample: @unchecked Sendable {
@@ -178,20 +179,32 @@ public struct ZAIAdapter: ProviderAdapter {
     }
 
     public func fetch() async -> ProviderResult {
-        guard let key = EnvStore.shared.key(credentialHints) else {
+        var collected = EnvStore.shared.keyCandidates(credentialHints)
+        for key in ModelStore.zaiKeys() where !collected.contains(key) { collected.append(key) }
+        let keys = collected  // immutable capture for the @Sendable closure
+        guard !keys.isEmpty else {
             return .unavailable(id, label, kind: kind, unit: unit, error: "no API key")
         }
-        let headers = ["Authorization": "Bearer \(key)"]
 
         let quotaOutcome: Result<Sample, ProviderFailure> = await ProviderHTTP.cached("zai:quota") {
-            do {
-                let payload = try await ProviderHTTP.get(
-                    URL(string: "https://api.z.ai/api/monitor/usage/quota/limit")!,
-                    headers: headers) as! [String: Any]
-                return Sample(error: nil, data: payload)
-            } catch {
-                return Sample(error: ProviderHTTP.safe(error), data: nil)
+            var last = Sample(key: keys[0], error: "provider data unavailable", data: nil)
+            for key in keys {
+                do {
+                    let payload = try await ProviderHTTP.get(
+                        URL(string: "https://api.z.ai/api/monitor/usage/quota/limit")!,
+                        headers: ["Authorization": "Bearer \(key)"]) as! [String: Any]
+                    return Sample(key: key, error: nil, data: payload)
+                } catch {
+                    last = Sample(key: key, error: ProviderHTTP.safe(error), data: nil)
+                    // A refused credential moves on to the next local key; every
+                    // other failure is final.
+                    if case .http(let code)? = error as? HTTPError, code == 401 || code == 403 {
+                        continue
+                    }
+                    break
+                }
             }
+            return last
         }
         guard case .success(let quota) = quotaOutcome else {
             return .unavailable(id, label, kind: kind, unit: unit, error: "provider data unavailable")
@@ -199,6 +212,7 @@ public struct ZAIAdapter: ProviderAdapter {
         guard let quotaData = quota.data else {
             return .unavailable(id, label, kind: kind, unit: unit, error: quota.error)
         }
+        let headers = ["Authorization": "Bearer \(quota.key)"]
 
         let noPlan = Norm.number(quotaData["code"]) == 500
             && (quotaData["success"] as? Bool) == false
@@ -297,9 +311,10 @@ public struct ZAIAdapter: ProviderAdapter {
 }
 
 /// OpenCode — rolling/weekly/monthly usage windows via GET
-/// opencode.ai/zen/go/v1/usage. Keys from .env first, then the CLI's own
-/// auth.json; each stored key is tried until one is entitled — a 401/403
-/// refuses that credential, not the account (ports opencode()).
+/// opencode.ai/zen/go/v1/usage. Keys from .env first, then the local OpenCode
+/// login (v2 SQLite credential store, v1 auth.json); each credential is tried
+/// until one is entitled — a 401/403 refuses that credential, not the account
+/// (ports opencode()).
 public struct OpenCodeAdapter: ProviderAdapter {
     public init() {}
     public let id: String = "opencode"
@@ -312,14 +327,54 @@ public struct OpenCodeAdapter: ProviderAdapter {
         let ok: Bool
         let error: String?
         let data: [String: Any]?
+        var plan: String? = nil
+        var renewalAt: Date? = nil
+    }
+
+    /// The Go subscription's plan tier is not in the usage payload. OpenCode's
+    /// own Console reads it from `/api/go/status` (`product`), the same route
+    /// its Go page uses. It only exists for signed-in Console subscriptions, so
+    /// a refusal simply leaves the badge blank instead of failing the row.
+    private static func goStatus(token: String, server: String?) async -> (plan: String?, renewalAt: Date?) {
+        var origin = server?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "https://opencode.ai/console"
+        if origin.hasPrefix("https://console.opencode.ai") {
+            origin = "https://opencode.ai/console" + origin.dropFirst("https://console.opencode.ai".count)
+        }
+        while origin.hasSuffix("/") { origin.removeLast() }
+        guard origin.hasPrefix("https://"), let url = URL(string: origin + "/api/go/status") else {
+            return (nil, nil)
+        }
+        do {
+            let payload = try await ProviderHTTP.get(url, headers: ["Authorization": "Bearer \(token)"]) as? [String: Any]
+            guard let payload else { return (nil, nil) }
+            let access = payload["access"] as? [String: Any]
+            return (planLabel(payload["product"]), Norm.date(access?["endsAt"]))
+        } catch {
+            return (nil, nil)
+        }
+    }
+
+    private static func planLabel(_ raw: Any?) -> String? {
+        guard let plan = Norm.plan(raw) else { return nil }
+        switch plan {
+        case "go": return "Go"
+        case "go-plus": return "Go Plus"
+        case "go-teams": return "Go Teams"
+        default: return plan
+        }
     }
 
     public func fetch() async -> ProviderResult {
         var collected = EnvStore.shared.keyCandidates(credentialHints)
-        for key in ModelStore.openCodeKeys() where !collected.contains(key) { collected.append(key) }
+        let local = ModelStore.openCodeCredentials()
+        for key in local.tokens where !collected.contains(key) { collected.append(key) }
         let keys = collected  // immutable capture for the @Sendable closure
+        let servers = local.servers
         guard !keys.isEmpty else {
-            return .unavailable(id, label, kind: kind, unit: unit, error: "no API key")
+            let error = local.loginExpired
+                ? "OpenCode login expired — run `opencode auth login`"
+                : "no API key"
+            return .unavailable(id, label, kind: kind, unit: unit, error: error)
         }
 
         let outcome: Result<Sample, ProviderFailure> = await ProviderHTTP.cached("opencode") {
@@ -330,7 +385,9 @@ public struct OpenCodeAdapter: ProviderAdapter {
                     let payload = try await ProviderHTTP.get(
                         URL(string: "https://opencode.ai/zen/go/v1/usage")!,
                         headers: ["Authorization": "Bearer \(key)"]) as! [String: Any]
-                    return Sample(ok: true, error: nil, data: payload)
+                    let status = await Self.goStatus(token: key, server: servers[key])
+                    return Sample(ok: true, error: nil, data: payload,
+                                  plan: status.plan, renewalAt: status.renewalAt)
                 } catch let error {
                     lastError = ProviderHTTP.safe(error)
                     // A refused credential moves on to the next key; every other
@@ -345,7 +402,7 @@ public struct OpenCodeAdapter: ProviderAdapter {
                     break
                 }
             }
-            if refusedAll { lastError = "API key refused or expired — create a new one in OpenCode Console" }
+            if refusedAll { lastError = "OpenCode credential refused or expired — run `opencode auth login`, or create a key in OpenCode Console" }
             return Sample(ok: false, error: lastError, data: nil)
         }
         guard case .success(let sample) = outcome else {
@@ -372,8 +429,8 @@ public struct OpenCodeAdapter: ProviderAdapter {
         return ProviderResult(
             id: id, label: label, kind: kind, value: pct, unit: unit, detail: detail,
             ok: true, error: nil, ts: Date(),
-            plan: (payload["plan"] as? String) ?? (sub["plan"] as? String),
-            renewalAt: Norm.date(sub["current_period_end"]),
+            plan: sample.plan ?? Norm.plan(payload["plan"]) ?? Norm.plan(sub["plan"]),
+            renewalAt: sample.renewalAt ?? Norm.date(sub["current_period_end"]),
             nextResetAt: Norm.reset(rolling), weeklyResetAt: Norm.reset(weekly),
             monthlyResetAt: Norm.reset(monthly),
             primaryUsagePercent: pct, weeklyUsagePercent: weeklyPct, monthlyUsagePercent: monthlyPct,
@@ -405,7 +462,7 @@ public struct CommandCodeAdapter: ProviderAdapter {
 
     public func fetch() async -> ProviderResult {
         guard let token = ModelStore.commandCodeAuth() else {
-            return .unavailable(id, label, kind: kind, unit: unit, error: "no ~/.commandcode/auth.json")
+            return .unavailable(id, label, kind: kind, unit: unit, error: "no Command Code login — run `commandcode login`")
         }
         let headers = [
             "Authorization": "Bearer \(token)",

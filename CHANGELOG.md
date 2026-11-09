@@ -5,6 +5,41 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning is [SemVer](https://semver.org/) (pre-1.0, so 0.x is allowed to
 break).
 
+## [Unreleased]
+
+### Added
+- **OpenCode local login detection** — the OpenCode row now works without a
+  pasted key by reusing the CLI's own sign-in: the v2 SQLite credential store
+  (`~/.local/share/opencode/opencode.db`, `credential` table) or the v1
+  `~/.local/share/opencode/auth.json`, including OAuth `access` tokens and
+  pasted API keys. Expired logins report "run `opencode auth login`" instead
+  of the generic "no API key". `.env` keys still win and cycle on 401/403.
+  The plan badge now shows the real Go tier (`Go` / `Go Plus` / `Go Teams`)
+  and the renewal date from the Console's `/api/go/status`; the usage route
+  alone never carried a plan field.
+- **CommandCode local login detection** — resolves the sign-in exactly like
+  CommandCode itself: `COMMAND_CODE_API_KEY`, then
+  `~/.commandcode/auth.json` (plus the `auth.local.json` / `auth.staging.json`
+  environment variants). Missing logins now say "run `commandcode login`".
+  Browser cookies are deliberately not used: the console session only
+  authorizes commandcode.ai's web app, while the billing routes require a
+  Bearer token and reject cookie auth.
+- **Z.ai / GLM local key detection** — no `GLM_API_KEY` is required when a Z.ai
+  key already exists locally: the row reuses `provider.zai.options.apiKey` from
+  ZCode (`~/.zcode/cli/config.json`) or the `zai` entry in OpenCode's
+  `~/.local/share/opencode/auth.json`. `.env` keys still win; all candidates
+  cycle on 401/403.
+
+### Security
+- Added `SECURITY.md`: credential-source table, read-only guarantees, storage
+  rules, network destinations, trust boundary, and the 2026-11-09 Mimosa
+  review. The review found **no real secrets** in the working tree or history;
+  its two `git-secrets` hits are the deliberately fake smoke-test fixtures
+  (`sk-test-1234`, `sk-rotated-5678`, `nous-test-token`).
+- Local-login documentation now states explicitly that CLI credential stores
+  are read-only and `.env`/`custom_providers.json` are the only files the app
+  writes (both mode `600`).
+
 ## [0.1.0] — 2026-10-19
 
 First end-to-end release of the menu bar agent.
