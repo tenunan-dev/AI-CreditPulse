@@ -1,0 +1,5 @@
+bin/
+obj/
+# Build outputs (EXE, installer, manifest, checksums) go to GitHub Releases,
+# never into git.
+dist/

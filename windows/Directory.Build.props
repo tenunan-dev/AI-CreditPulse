@@ -1,0 +1,11 @@
+<Project>
+  <!-- Shared by every project under windows/. -->
+  <PropertyGroup>
+    <!-- Audit transitive packages too, and fail the build on any known
+         vulnerability (NU1901 low … NU1904 critical). Rev. 1 shipped a
+         vulnerable native SQLite because only direct packages were audited. -->
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsAsErrors>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>AICreditPulse.Core</RootNamespace>
+    <AssemblyName>AICreditPulse.Core</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Core (no bundled native) + an explicitly pinned, patched native SQLite.
+         SQLitePCLRaw <= 2.1.11 bundles a SQLite affected by CVE-2025-6965. -->
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.15" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14" />
+  </ItemGroup>
+
+</Project>

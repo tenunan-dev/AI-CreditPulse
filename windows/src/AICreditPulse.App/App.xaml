@@ -1,0 +1,17 @@
+<Application x:Class="AICreditPulse.App.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:AICreditPulse.App"
+             ShutdownMode="OnExplicitShutdown">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Theme.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+            <local:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility" />
+            <local:BoolToOpacityConverter x:Key="BoolToOpacity" />
+            <local:BoolToVisibilityHiddenConverter x:Key="BoolToVisibilityHidden" />
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>
