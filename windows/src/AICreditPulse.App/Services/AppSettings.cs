@@ -22,6 +22,10 @@ public sealed class AppSettings
     /// unless the user explicitly asks for the window.</summary>
     public bool HideWindowAtLoginLaunch { get; set; } = true;
     public bool HasShownTrayHint { get; set; }
+    /// <summary>Off (default): closing the window hides it to the tray, like the
+    /// macOS menu-bar agent. On: closing minimises it, so the taskbar button,
+    /// its status overlay and jump list stay visible at all times.</summary>
+    public bool KeepOnTaskbar { get; set; }
 
     public static string PathName => Path.Combine(EnvStore.DataDirectory, "settings.json");
 

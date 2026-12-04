@@ -12,6 +12,10 @@ same nine providers as the macOS menu-bar app.
   want the window one click away; Windows does not permit apps to pin themselves.
 - **Main window** — combined balance, one status row per provider, show/hide
   ticks, per-row credential editors, custom URL providers, and General settings.
+- **Keep on taskbar** (General, off by default) — closing the window minimises it
+  instead of hiding it, so the taskbar button, overlay and jump list stay visible.
+- **Light, dark and high contrast** follow Windows live; the tray icon is drawn at
+  the exact small-icon size for the display scaling.
 - **Single instance** — a second launch forwards `--open` / `--refresh` / `--quit`
   to the running agent instead of creating a second tray icon.
 - **Per-user installer** — a single Setup `.exe` with an uninstaller registered in
@@ -49,7 +53,10 @@ Outputs:
 `dist/` is not tracked by git; release binaries belong in GitHub Releases.
 
 A GitHub Actions workflow (`.github/workflows/windows.yml`) runs the same build
-on `windows-latest`, then `scripts/installer-smoke.ps1`: a silent install into a
+on `windows-latest`, then `scripts/ui-selftest.ps1` (`AICreditPulse.exe
+--selftest`: main window with every editor expanded, the flyout, all three
+palettes, failing on any WPF binding error; it uses a throwaway data folder),
+then `scripts/installer-smoke.ps1`: a silent install into a
 chosen folder, an upgrade over a running agent, and an uninstall that must leave
 the user's own files in that folder untouched. It uploads the Setup EXE as an
 artifact. NuGet audit covers transitive packages and any vulnerability warning
@@ -155,9 +162,10 @@ Credential Manager lookup for Claude. No provider store is written.
   refreshes. Other providers keep their two-minute cache, and the Z.ai PAYG
   check (a billable 1-token call) keeps its 15-minute cache even through
   *Refresh statuses*. The footer button *Open .env* opens the file.
-- **Tray/DPI issues** — the manifest is PerMonitorV2; if a flyout lands on the
-  wrong monitor after a display change, click the tray icon again to re-anchor.
-  The flyout is anchored by the Shell, not by hard-coded coordinates.
+- **Tray/DPI issues** — the manifest is PerMonitorV2. The flyout is placed
+  against the taskbar edge of the monitor you clicked, inside its work area; if
+  it ever appears in the wrong place after a display change, click the icon
+  again. Please report it with your monitor layout and scaling.
 
 ## Project shape
 
@@ -170,6 +178,7 @@ windows/
   installer/AI-CreditPulse.nsi     NSIS per-user Setup + Uninstall
   scripts/build.sh / build.ps1     cross-build / Windows build (+ install manifest)
   scripts/installer-smoke.ps1      CI: silent install / upgrade / uninstall checks
+  scripts/ui-selftest.ps1          CI: runs AICreditPulse.exe --selftest
   scripts/gen_icons.py             tray/app/overlay icons from the macOS brand art
   dist/                            generated EXE and Setup package
 ```

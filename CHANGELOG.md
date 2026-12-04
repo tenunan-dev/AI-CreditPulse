@@ -46,6 +46,22 @@ pass and signing are done (see `docs/WINDOWS-PORT-PROPOSAL.md` §15).
   network or the real key file.
 - **Installer smoke in CI** — silent install, upgrade over a running agent and
   uninstall on `windows-latest`, checking that the user's own files survive.
+- **UI self-test in CI** — `AICreditPulse.exe --selftest` renders the main
+  window with every editor expanded and the flyout, cycles the palettes and
+  fails on any WPF data-binding error, against a throwaway data folder.
+- **Keep on taskbar** (General, off by default) — closing the window minimises
+  it, so the taskbar button, status overlay and jump list stay visible.
+- **Windows 11 flyout placement** — the flyout opens against the taskbar edge of
+  the monitor that was clicked, centred on the icon and kept inside the work
+  area (Hardcodet alone opened it at the cursor).
+- **Sharp tray icon** at every scaling (the ICO frame matching the small-icon
+  size for the current DPI), reloaded when display settings change.
+- **Live light/dark switching and high contrast** (system colours) while the app
+  runs; the dark title bar follows.
+- **Accessibility** — screen-reader names on the show/hide checkboxes, gear
+  buttons, key fields and usage bars.
+- **Custom-provider key warning** — the editor says which host receives the key,
+  and saving an unencrypted `http://` endpoint asks for confirmation.
 - **Proposal and docs** — `docs/WINDOWS-PORT-PROPOSAL.md` records the stack
   decision, alternatives, installer/uninstaller design, security posture and the
   remaining Windows QA/signing work; `windows/README.md` covers build and data

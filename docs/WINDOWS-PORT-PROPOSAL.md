@@ -1,16 +1,18 @@
 # AI CreditPulse — Windows 11 Port Proposal
 
-Status: **rev. 2, with R1 implemented (2026-12-04)**. The review in §2 found one
-platform blocker, two correctness bugs, one installer safety bug and one
-vulnerable dependency in the rev. 1 baseline. **All are fixed** (R1, §11) and
-covered by tests. The build is still an unsigned preview that has not run on a
-Windows desktop, so it must not be distributed yet (§15).
+Status: **rev. 2.2 (2026-12-04): R1, R2 and R3 implemented.** The review in §2
+found one platform blocker, two correctness bugs, one installer safety bug and
+one vulnerable dependency in the rev. 1 baseline; all are fixed and covered by
+tests. Windows CI (`windows-latest`) passes the Core suite and the installer
+smoke on real Windows. The build is still unsigned and has not had a human pass
+on a Windows desktop, so it must not be distributed yet (§15).
 
 | Rev. | Date | Change |
 |---|---|---|
 | 1 | 2026-12-03 | Initial proposal + baseline (WPF on .NET 8, NSIS per-user installer) |
 | 2 | 2026-12-04 | Review: retarget to .NET 10 LTS, five defects, corrected signing/SmartScreen and tray-placement claims, folder publish instead of single-file, taskbar-presence option, revised plan |
 | 2.1 | 2026-12-04 | R1 implemented and verified (see §10, §11) |
+| 2.2 | 2026-12-04 | First Windows CI run green; R2 UX items and R3 UI self-test implemented |
 
 ## 1. Executive summary
 
@@ -368,8 +370,10 @@ Verified status:
 | Core smoke | 51/51 | **71/71** (adds change events, cache rules, OpenRouter/DeepSeek/Z.ai fixtures, migration) |
 | Publish | 70 MB single-file EXE | ReadyToRun folder, 258 files, 159 MB |
 | Installer | 64 MB | **48 MB**, contains app folder + manifest + Uninstall.exe |
-| Installer behaviour on Windows | untested | `installer-smoke.ps1` in CI (not yet run: it needs the workflow to run on GitHub) |
-| Ran on a Windows 11 desktop | **no** | **no** |
+| Installer behaviour on Windows | untested | **12/12 on `windows-latest`** (CI run 47285651231): subfolder guard, uninstall entry, agent starts, upgrade stops it, uninstall removes only installed files, user's file survives |
+| Core smoke on Windows | — | **70/70** on `windows-latest` (the Unix file-mode check is Linux-only) |
+| UI self-test (`--selftest`) | — | added in R3; runs in CI after the build |
+| Ran on a Windows 11 desktop (human) | **no** | **no** |
 
 **New UI smoke (Windows CI only).** A `--selftest` switch starts the app,
 creates the tray icon, opens and closes the window and flyout, writes a result
@@ -387,12 +391,25 @@ committed.
 |---|---|---|
 | 0–3 | Stack, Core port, WPF shell, installer baseline | done |
 | **R1** | **Fixes:** .NET 10 retarget, SQLite pin, OpenRouter bug + fixture, installer dir guard/scoped delete/graceful quit, folder publish, single data-folder name, refresh/probe cache rules, gitignore + CHANGELOG status (+ `CODEX_HOME`/`CLAUDE_CONFIG_DIR` from R2, + installer smoke from R3) | **done** |
-| R2 | UX additions: Keep on taskbar, AUMID, icon-anchored flyout, DPI tray icon, live theme + high contrast, automation names, custom-URL warning | 1.5 days |
-| R3 | UI smoke (`--selftest` + FlaUI) in Windows CI; the installer half is done | 0.5 day |
+| R2 | UX additions: Keep on taskbar (default off), taskbar-edge flyout placement, DPI tray icon, live theme + high contrast, automation names, custom-URL warning | **done**. Explicit AppUserModelID dropped (see below); red-threshold notifications await your decision |
+| R3 | UI self-test (`--selftest`) + installer smoke in Windows CI | **done**. FlaUI not added (see below) |
 | 4 | Windows 11 QA on a real desktop against §13 | 2–3 days |
 | 5 | Artifact Signing, Release workflow, checksums, release notes | 1 day (+ identity validation lead time) |
 | opt. | Red-threshold notifications; ARM64 leg; winget manifest | 0.5 day each |
-| **Remaining to signed public release** | | **≈ 5–7 working days** |
+| **Remaining to signed public release** | | **≈ 3–5 working days** (QA fixes + signing), plus identity-validation lead time |
+
+**Why no explicit AppUserModelID.** Setting one on the process without also
+stamping it on the Start-menu shortcut makes Windows treat a pinned shortcut
+and the running window as two different apps, which is the grouping problem it
+was meant to prevent. NSIS can only stamp it with a third-party plugin. Without
+an explicit ID, Windows derives one from the EXE path for both the shortcut and
+the window, so they already group correctly.
+
+**Why no FlaUI.** The UI self-test drives the real views inside the app and fails
+on any WPF binding error, which is the class of bug Linux builds cannot catch.
+FlaUI would mainly add UI-tree checks through UI Automation; the screen-reader
+names are set in XAML and are best confirmed by the human QA pass with
+Narrator.
 
 ## 12. Risks and mitigations
 
@@ -457,34 +474,31 @@ desktop, so do not hand it to anyone yet.
 
 ## 15. Next steps
 
-**First, push the branch so the Windows CI runs.** R1 is implemented and verified
-on Linux (0 warnings, 71/71, 48 MB installer). But the new installer logic and the
-app's start-up have only run on GitHub's Windows runner on paper:
-`installer-smoke.ps1` is wired into the workflow and has never executed. The
-work is uncommitted, so nothing has run yet. The next action is yours: review the
-changes and commit/push them (or tell me to commit). Then send me the CI result,
-and I will fix anything it reports. I recommend doing this before anything else,
-because it is the cheapest real-Windows check available.
+**First, the Windows desktop QA pass (yours).** CI now proves the app starts on
+Windows, renders without binding errors and installs, upgrades and uninstalls
+safely. It cannot judge what a person sees: tray click behaviour, flyout
+position on your taskbar and monitors, sharpness at 100/150/200% scaling, dark
+mode and high contrast, Narrator, jump-list tasks when pinned, Start with
+Windows across a sign-out, and Keep on taskbar. Download the
+`AI-CreditPulse-Windows` artifact from the latest green run of the *Windows
+build* workflow, install it on a Windows 11 x64 machine (ideally a clean VM with
+Smart App Control **off**, because the build is unsigned), work through §13 and
+send me anything that fails. I will fix it.
 
-**Then R2 and R3 (mine, about 2 days).** R2 is the UX work: Keep on taskbar,
-explicit AppUserModelID, flyout anchored to the icon, sharp tray icon, live
-theme/high contrast, screen-reader labels and the custom-URL warning. R3 is the
-`--selftest` UI smoke in CI. Two R2 items are product choices for you: should
-*Keep on taskbar* default to on (I propose off, which matches the macOS menu-bar
-feel), and do you want red-threshold notifications at all?
-
-**Windows desktop QA (yours, after R2).** This Linux host cannot open a WPF
-window, show a tray icon or run the uninstaller, and CI checks behaviour, not
-look and feel. Run the new Setup EXE on a Windows 11 x64 machine, ideally a clean
-VM with Smart App Control on, against §13, and send me any failures. I will fix
-them.
-
-**Signing (yours to start now, in parallel).** It needs a verified publisher
+**In parallel, signing (yours to start).** It needs a verified publisher
 identity that only you can supply, and validation can take days. Create a
 Microsoft Artifact Signing account (or buy an OV certificate), complete identity
-validation and add the credentials as GitHub Actions secrets. I will then add the
-signing step for the app, uninstaller and Setup EXE.
+validation and add the credentials as GitHub Actions secrets; I will then add the
+signing step for the app, uninstaller and Setup EXE. After that, repeat the
+install on a VM with Smart App Control **on**.
+
+**One product decision for you:** do you want an alert when a visible provider
+turns red (limit reached, wallet depleted, or a window at 90% or more)? It would
+be off by default and fire at most once per provider per reset window.
+
+**macOS build check (yours, on a Mac).** The macOS provider fixes were
+type-checked and exercised on Linux, but the AppKit app and its smoke binary
+need `./Scripts/build_app.sh release` and the smoke run on a Mac.
 
 ARM64, winget and MSIX/Store remain optional, at about half a day each once you
-want them. I recommend winget first, because it gives users updates without the
-app running its own update client.
+want them. I recommend winget first.

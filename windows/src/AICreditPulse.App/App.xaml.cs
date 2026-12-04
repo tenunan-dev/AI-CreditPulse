@@ -19,6 +19,17 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        // CI UI smoke: sandboxed data folder, no single-instance hand-off, no tray
+        // hint, exits with the verdict. Must run before EnvStore is touched.
+        if (SelfTest.IsRequested(e.Args))
+        {
+            var sandbox = SelfTest.PrepareSandbox();
+            ThemeManager.ApplySystemTheme();
+            Dispatcher.BeginInvoke(async () => Shutdown(await SelfTest.RunAsync(this, e.Args, sandbox)));
+            return;
+        }
+
         ThemeManager.ApplySystemTheme();
 
         _singleInstance = new SingleInstance();
@@ -71,6 +82,14 @@ public partial class App : Application
             OpenDashboard();
         }
 
+        // "Keep on taskbar": a silent start still puts a (minimised) button on
+        // the taskbar; toggling the setting applies immediately.
+        EnsureTaskbarPresence();
+        state.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(AppState.KeepOnTaskbar)) EnsureTaskbarPresence();
+        };
+
         if (!state.Settings.HasShownTrayHint)
         {
             var hint = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
@@ -90,17 +109,36 @@ public partial class App : Application
     {
         if (IsQuitting) return;
         _tray?.CloseFlyout();
-        if (_mainWindow is null)
-        {
-            _mainWindow = new MainWindow { DataContext = AppState.Instance };
-            TaskbarService.Attach(_mainWindow);
-        }
-        if (!_mainWindow.IsVisible) _mainWindow.Show();
+        EnsureMainWindow();
+        if (!_mainWindow!.IsVisible) _mainWindow.Show();
         if (_mainWindow.WindowState == WindowState.Minimized)
         {
             _mainWindow.WindowState = WindowState.Normal;
         }
         _mainWindow.Activate();
+    }
+
+    private MainWindow EnsureMainWindow()
+    {
+        if (_mainWindow is null)
+        {
+            _mainWindow = new MainWindow { DataContext = AppState.Instance };
+            TaskbarService.Attach(_mainWindow);
+        }
+        return _mainWindow;
+    }
+
+    /// <summary>With "Keep on taskbar" on, make sure a (minimised) window exists so
+    /// the taskbar button, overlay and jump list are always there.</summary>
+    private void EnsureTaskbarPresence()
+    {
+        if (IsQuitting || !AppState.Instance.KeepOnTaskbar) return;
+        var window = EnsureMainWindow();
+        if (window.IsVisible) return;
+        window.ShowActivated = false;
+        window.WindowState = WindowState.Minimized;
+        window.Show();
+        window.ShowActivated = true;
     }
 
     public void RefreshNow()

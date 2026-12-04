@@ -70,6 +70,7 @@
                                         </Grid.ColumnDefinitions>
                                         <CheckBox Grid.Column="0" IsChecked="{Binding IsVisible, Mode=TwoWay}"
                                                   VerticalAlignment="Center"
+                                                  AutomationProperties.Name="{Binding Label, StringFormat=Show {0} in the total and tray gauge}"
                                                   ToolTip="Include this provider in the total and the tray gauge" />
                                         <Ellipse Grid.Column="1" Width="9" Height="9" Margin="8,0,0,0"
                                                  Fill="{Binding DotBrush}" VerticalAlignment="Center" />
@@ -87,6 +88,7 @@
                                                    VerticalAlignment="Center" Margin="10,0,8,0" />
                                         <ToggleButton Grid.Column="4" Style="{StaticResource GearButton}"
                                                       IsChecked="{Binding IsExpanded, Mode=TwoWay}"
+                                                      AutomationProperties.Name="{Binding Label, StringFormat={}{0} settings}"
                                                       ToolTip="Settings for this provider" />
                                     </Grid>
 
@@ -111,6 +113,7 @@
                                                                Foreground="{DynamicResource TextSecondary}"
                                                                VerticalAlignment="Center" />
                                                     <ProgressBar Style="{StaticResource UsageBar}" Width="100"
+                                                                 AutomationProperties.Name="{Binding Caption, StringFormat={}{0}}"
                                                                  Margin="5,0" Value="{Binding Percent}"
                                                                  Foreground="{Binding BarBrush}" />
                                                     <TextBlock Text="{Binding Caption}" FontSize="10"
@@ -141,6 +144,7 @@
                                             <StackPanel Orientation="Horizontal" Margin="0,9,0,0"
                                                         Visibility="{Binding HasKeyField, Converter={StaticResource BoolToVisibility}}">
                                                 <PasswordBox x:Name="KeyBox" Width="340"
+                                                             AutomationProperties.Name="{Binding Label, StringFormat={}{0} API key}"
                                                              KeyDown="KeyBox_KeyDown" />
                                                 <Button Content="Save" Style="{StaticResource PrimaryButton}"
                                                         Margin="8,0,0,0" Click="SaveBuiltinKey_Click"
@@ -186,6 +190,7 @@
                                         </Grid.ColumnDefinitions>
                                         <CheckBox Grid.Column="0" IsChecked="{Binding IsVisible, Mode=TwoWay}"
                                                   VerticalAlignment="Center"
+                                                  AutomationProperties.Name="{Binding Label, StringFormat=Show {0} in the total and tray gauge}"
                                                   Visibility="{Binding ShowVisibilityToggle, Converter={StaticResource BoolToVisibility}}" />
                                         <Ellipse Grid.Column="1" Width="9" Height="9" Margin="8,0,0,0"
                                                  Fill="{Binding DotBrush}" VerticalAlignment="Center" />
@@ -203,6 +208,7 @@
                                                    VerticalAlignment="Center" Margin="10,0,8,0" />
                                         <ToggleButton Grid.Column="4" Style="{StaticResource GearButton}"
                                                       IsChecked="{Binding IsExpanded, Mode=TwoWay}"
+                                                      AutomationProperties.Name="{Binding Label, StringFormat={}{0} settings}"
                                                       ToolTip="Custom provider settings" />
                                     </Grid>
                                     <TextBlock Text="{Binding Detail}" Margin="0,3,0,0"
@@ -285,6 +291,7 @@
                                                            FontSize="12" Foreground="{Binding ConfiguredBrush}"
                                                            VerticalAlignment="Center" />
                                                 <PasswordBox x:Name="CustomKeyBox" Width="280" Margin="12,0,0,0"
+                                                             AutomationProperties.Name="{Binding Label, StringFormat={}{0} API key}"
                                                              KeyDown="CustomKeyBox_KeyDown" />
                                                 <Button Content="Save key" Style="{StaticResource SecondaryButton}"
                                                         Margin="7,0,0,0" Click="SaveCustomKey_Click"
@@ -295,6 +302,9 @@
                                                            Visibility="{Binding SavedFlash, Converter={StaticResource BoolToVisibility}}" />
                                             </StackPanel>
 
+                                            <TextBlock Text="{Binding KeyDestinationText}" FontSize="10.5"
+                                                       TextWrapping="Wrap" Margin="0,6,0,0"
+                                                       Foreground="{DynamicResource TextSecondary}" />
                                             <TextBlock Text="{Binding FormError}" FontSize="11"
                                                        Foreground="{DynamicResource RedBrush}" TextWrapping="Wrap"
                                                        Margin="0,7,0,0"
@@ -341,6 +351,8 @@
                                   IsChecked="{Binding ShowWindowOnLaunch, Mode=TwoWay}" Margin="0,4" />
                         <CheckBox Content="Stay hidden when Windows auto-starts at sign-in"
                                   IsChecked="{Binding HideWindowAtLoginLaunch, Mode=TwoWay}" Margin="0,4" />
+                        <CheckBox Content="Keep on the taskbar (closing minimises instead of hiding to the tray)"
+                                  IsChecked="{Binding KeepOnTaskbar, Mode=TwoWay}" Margin="0,4" />
                     </StackPanel>
                 </Border>
 

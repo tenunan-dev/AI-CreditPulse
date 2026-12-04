@@ -58,6 +58,7 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <CheckBox Grid.Column="0" IsChecked="{Binding IsVisible, Mode=TwoWay}"
+                                                  AutomationProperties.Name="{Binding Label, StringFormat=Show {0} in the total and tray gauge}"
                                                   ToolTip="Include this provider in the total and gauge"
                                                   VerticalAlignment="Center" />
                                         <Ellipse Grid.Column="1" Width="8" Height="8" Margin="7,0,0,0"
@@ -93,6 +94,7 @@
                                                                Foreground="{DynamicResource TextSecondary}"
                                                                VerticalAlignment="Center" />
                                                     <ProgressBar Style="{StaticResource UsageBar}" Width="58"
+                                                                 AutomationProperties.Name="{Binding Caption}"
                                                                  Height="6" Margin="4,0,4,0" Value="{Binding Percent}"
                                                                  Foreground="{Binding BarBrush}" />
                                                     <TextBlock Text="{Binding Caption}" FontSize="9.5"

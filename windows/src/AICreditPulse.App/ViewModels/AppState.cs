@@ -435,6 +435,18 @@ public sealed class AppState : ObservableObject
         }
     }
 
+    public bool KeepOnTaskbar
+    {
+        get => Settings.KeepOnTaskbar;
+        set
+        {
+            if (Settings.KeepOnTaskbar == value) return;
+            Settings.KeepOnTaskbar = value;
+            Settings.Save();
+            OnPropertyChanged();
+        }
+    }
+
     public bool HideWindowAtLoginLaunch
     {
         get => Settings.HideWindowAtLoginLaunch;

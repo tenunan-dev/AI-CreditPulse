@@ -18,7 +18,11 @@ public partial class MainWindow : Window
         InitializeComponent();
         Icon = IconFactory.AppIcon;
         SourceInitialized += (_, _) => WindowTheme.Apply(this);
+        ThemeManager.Changed += OnThemeChanged;
+        Closed += (_, _) => ThemeManager.Changed -= OnThemeChanged;
     }
+
+    private void OnThemeChanged(object? sender, EventArgs e) => WindowTheme.Apply(this);
 
     public void CloseForQuit()
     {
@@ -31,7 +35,15 @@ public partial class MainWindow : Window
         if (_forceClose || (Application.Current as App)?.IsQuitting == true) return;
         // Closing the window leaves the tray agent and the refresh loop running.
         e.Cancel = true;
-        Hide();
+        if (AppState.Instance.KeepOnTaskbar)
+        {
+            // Stay on the taskbar: button, status overlay and jump list remain.
+            WindowState = WindowState.Minimized;
+        }
+        else
+        {
+            Hide();
+        }
     }
 
     private void Refresh_Click(object sender, RoutedEventArgs e) =>
@@ -107,10 +119,16 @@ public partial class MainWindow : Window
 
     private void SaveCustom_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: CustomProviderViewModel item })
+        if (sender is not FrameworkElement { DataContext: CustomProviderViewModel item }) return;
+        if (item.IsPlainHttp)
         {
-            item.SaveConfig();
+            var answer = MessageBox.Show(this,
+                $"{item.KeyDestinationText}\n\nSave this provider anyway?",
+                "Unencrypted endpoint", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+                MessageBoxResult.No);
+            if (answer != MessageBoxResult.Yes) return;
         }
+        item.SaveConfig();
     }
 
     private void DeleteCustom_Click(object sender, RoutedEventArgs e)

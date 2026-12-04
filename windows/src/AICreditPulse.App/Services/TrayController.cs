@@ -21,6 +21,8 @@ public sealed class TrayController : IDisposable
     private MenuItem? _startupItem;
     private MenubarStatus _lastStatus = (MenubarStatus)(-1);
     private bool _disposed;
+    private FlyoutView? _flyout;
+    private NativeMethods.POINT _anchor;
 
     public TrayController(AppState state, Action openDashboard, Action quit)
     {
@@ -32,10 +34,12 @@ public sealed class TrayController : IDisposable
     public void Install()
     {
         var flyout = new FlyoutView { DataContext = _state };
+        _flyout = flyout;
         var menu = BuildMenu();
         _icon = new TaskbarIcon
         {
-            IconSource = IconFactory.TrayIcon(_state.WorstStatus),
+            Icon = IconFactory.TrayDrawingIcon(_state.WorstStatus),
+            DataContext = _state,
             ToolTipText = BuildTooltip(),
             TrayPopup = flyout,
             PopupActivation = PopupActivationMode.LeftClick,
@@ -44,11 +48,26 @@ public sealed class TrayController : IDisposable
             DoubleClickCommand = new RelayCommand(_openDashboard),
             ContextMenu = menu,
         };
+        // Remember where the icon was clicked; the flyout is placed against the
+        // taskbar of that monitor once it has a window.
+        _icon.TrayLeftMouseUp += (_, _) => NativeMethods.GetCursorPos(out _anchor);
         _icon.TrayPopupOpen += (_, _) =>
         {
+            if (_anchor.X == 0 && _anchor.Y == 0) NativeMethods.GetCursorPos(out _anchor);
             _ = _state.RefreshAsync();
             Update();
+            flyout.Dispatcher.BeginInvoke(PlaceFlyout, System.Windows.Threading.DispatcherPriority.Loaded);
         };
+        // Rows change height after a refresh; WPF then re-runs its own placement.
+        flyout.SizeChanged += (_, _) =>
+        {
+            if (_icon?.TrayPopupResolved?.IsOpen == true)
+            {
+                flyout.Dispatcher.BeginInvoke(PlaceFlyout, System.Windows.Threading.DispatcherPriority.Loaded);
+            }
+        };
+        // Display scaling changed: reload the icon frame for the new size.
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         _icon.TrayBalloonTipClicked += (_, _) => _openDashboard();
         _state.StateChanged += OnStateChanged;
         _lastStatus = _state.WorstStatus;
@@ -96,13 +115,36 @@ public sealed class TrayController : IDisposable
 
     private void OnStateChanged(object? sender, EventArgs e) => Update();
 
+    private void OnDisplaySettingsChanged(object? sender, EventArgs e) =>
+        System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
+        {
+            if (_icon is null) return;
+            _icon.Icon = IconFactory.TrayDrawingIcon(_state.WorstStatus);
+        });
+
+    private void PlaceFlyout()
+    {
+        if (_flyout is null || _icon?.TrayPopupResolved?.IsOpen != true) return;
+        FlyoutPlacement.Apply(_flyout, _anchor);
+    }
+
+    /// <summary>Opens the flyout programmatically (self-test).</summary>
+    public void ShowFlyout()
+    {
+        NativeMethods.GetCursorPos(out _anchor);
+        _icon?.ShowTrayPopup();
+    }
+
+    public bool IsTrayIconCreated => _icon?.IsTaskbarIconCreated == true;
+    public bool IsFlyoutOpen => _icon?.TrayPopupResolved?.IsOpen == true;
+
     private void Update()
     {
         if (_icon is null) return;
         var status = _state.WorstStatus;
         if (status != _lastStatus)
         {
-            _icon.IconSource = IconFactory.TrayIcon(status);
+            _icon.Icon = IconFactory.TrayDrawingIcon(status);
             _lastStatus = status;
         }
         _icon.ToolTipText = BuildTooltip();
@@ -136,6 +178,7 @@ public sealed class TrayController : IDisposable
         if (_disposed) return;
         _disposed = true;
         _state.StateChanged -= OnStateChanged;
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         _icon?.Dispose();
         _icon = null;
     }

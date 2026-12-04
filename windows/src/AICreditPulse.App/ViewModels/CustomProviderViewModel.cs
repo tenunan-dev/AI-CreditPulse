@@ -78,10 +78,24 @@ public sealed class CustomProviderViewModel : ObservableObject
             if (_config.Url == value) return;
             _config.Url = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(KeyDestinationText));
+            OnPropertyChanged(nameof(IsPlainHttp));
         }
     }
 
     public IReadOnlyList<string> AuthStyles { get; } = ["openai", "anthropic"];
+
+    /// <summary>True for an unencrypted http:// endpoint (the key would travel in clear text).</summary>
+    public bool IsPlainHttp =>
+        Uri.TryCreate(Url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttp;
+
+    /// <summary>Says plainly where the key goes, before the user pastes it.</summary>
+    public string KeyDestinationText =>
+        Uri.TryCreate(Url, UriKind.Absolute, out var uri) && (uri.Scheme == "https" || uri.Scheme == "http")
+            ? IsPlainHttp
+                ? $"Your API key will be sent to {uri.Host} WITHOUT encryption (http). Use https unless this is a local relay."
+                : $"Your API key will be sent to {uri.Host} with every refresh."
+            : "Your API key is sent only to the host in the balance URL.";
 
     public string AuthStyle
     {
