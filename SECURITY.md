@@ -9,14 +9,16 @@ server, and no telemetry.
 
 | Source | Where it comes from | Does the app write it? |
 |---|---|---|
-| App key file | `~/Library/Application Support/AI CreditPulse/.env` (mode `600`) | **Yes** — the only credential file it writes |
-| Custom providers | `~/Library/Application Support/AI CreditPulse/custom_providers.json` (mode `600`) | **Yes** |
-| Claude Code | macOS login keychain (`/usr/bin/security find-generic-password`), `~/.claude` files | No |
-| Codex | `~/.codex/auth.json` | No |
-| OpenCode | `~/.local/share/opencode/opencode.db` (SQLite, opened **read-only**) and v1 `~/.local/share/opencode/auth.json` | No |
+| App key file (macOS) | `~/Library/Application Support/AI CreditPulse/.env` (mode `600`) | **Yes** — the only credential file it writes |
+| App key file (Windows) | `%LOCALAPPDATA%\AI CreditPulse\.env` (current-user DACL) | **Yes** — the only credential file it writes |
+| Custom providers | `custom_providers.json` next to the app `.env` (mode `600` / user DACL) | **Yes** |
+| Claude Code (macOS) | login keychain (`/usr/bin/security find-generic-password`), `~/.claude` (or `CLAUDE_CONFIG_DIR`) files | No |
+| Claude Code (Windows) | Windows Credential Manager generic credential `Claude Code-credentials` (`CredRead`, read-only), `%USERPROFILE%\.claude\.credentials.json` | No |
+| Codex | `auth.json` under `CODEX_HOME`, else `~/.codex` / `%USERPROFILE%\.codex` | No |
+| OpenCode | `~/.local/share/opencode/opencode.db` (SQLite, opened **read-only**) and v1 `auth.json` | No |
 | CommandCode | `~/.commandcode/auth.json` (and `auth.local.json` / `auth.staging.json`) | No |
 | Z.ai / GLM | `~/.zcode/cli/config.json`, `~/.config/opencode/opencode.json`, OpenCode `auth.json` | No |
-| Nous Portal | Hermes `auth.json` (`~/.hermes` profile) | No |
+| Nous Portal | Hermes `auth.json` (`~/.hermes` profile; `HERMES_HOME` / `HERMES_PROFILE_HOME` honoured) | No |
 
 The local-login readers are **read-only** and only touch the paths above. They
 never rewrite, migrate, or delete a CLI's credentials. Expired OpenCode logins
@@ -25,11 +27,18 @@ are withheld and reported with the command to fix them
 
 ## Storage rules
 
-- The app's `.env` is created `0600` and re-checked on every write.
+- The macOS app's `.env` is created `0600` and re-checked on every write.
+- The Windows build writes `%LOCALAPPDATA%\AI CreditPulse\.env` atomically
+  (temp file + move), inherits the per-user profile ACL, and additionally applies
+  a best-effort current-user-only DACL. It is plaintext by design so the file can
+  be inspected and hand-edited; on a shared PC use BitLocker/EFS and separate
+  Windows accounts. DPAPI encryption is the next step if plaintext is not
+  acceptable for a deployment.
 - Values are sanitized to a single line before writing (a pasted multi-line
   value can never split the file).
-- The smoke test runs against a sandboxed temporary `.env` and checksums the
-  real key file before/after; a test run that touches it fails.
+- The macOS smoke test runs against a sandboxed temporary `.env` and checksums the
+  real key file before/after; a test run that touches it fails. The Windows Core
+  suite uses the same override mechanism and never reads the real file.
 - Keys are held in memory only while a provider request is in flight.
 
 ## Network
@@ -42,22 +51,37 @@ else. Endpoints include:
 `api.deepseek.com`, `api.z.ai`, `opencode.ai`, `api.commandcode.ai`,
 `inference-api.nousresearch.com`, and the ILMU console.
 
-No analytics, crash reporting, update pings, or third-party SDKs are bundled.
+No analytics, crash reporting, update pings, or telemetry SDKs are bundled.
+The Windows build includes two local libraries: Hardcodet.NotifyIcon.Wpf (the
+tray icon control) and Microsoft.Data.Sqlite (read-only OpenCode credential
+lookup, with the native SQLite pinned to a patched build). Neither performs
+network I/O. Windows builds audit all direct and transitive NuGet packages and
+fail on any known vulnerability.
 
 ## Process execution
 
-- The only process the app launches for credentials is
+- On macOS the only process the app launches for credentials is
   `/usr/bin/security find-generic-password` (Claude keychain read). It passes
   fixed arguments and no user-controlled shell string.
+- On Windows Claude credentials are read through `CredRead` in-process; there is
+  no shell invocation. The installer/uninstaller first asks the running agent to
+  `--quit`, and uses `taskkill` (current user's process only) as a fallback.
+  Uninstall deletes only the files listed in the build-generated install
+  manifest; it never removes a folder recursively except the app's own data
+  folder, and only after the user confirms.
 - Error text shown in the UI goes through a safe-vocabulary sanitizer; raw HTTP
   bodies and tokens are not logged or displayed.
+- The Windows build has no telemetry or update client. It talks only to the
+  provider HTTPS APIs listed above.
 
 ## Trust boundary
 
 Local CLI credentials are only as protected as the user's own account. Any
 process running as that user can read the same files. This is by design — the
 app reuses a login you already made rather than asking you to copy secrets into
-another store. Use FileVault and normal macOS account hygiene.
+another store. Use FileVault (macOS) or BitLocker (Windows) and normal account
+hygiene. Windows administrators and SYSTEM can read a user profile; the DACL is
+not a defence against a compromised machine.
 
 ## Security review — 2026-11-09
 

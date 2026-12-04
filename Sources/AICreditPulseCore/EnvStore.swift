@@ -101,21 +101,55 @@ public final class EnvStore: @unchecked Sendable {
     }
 
     private func refreshIfChanged() {
-        lock.lock(); defer { lock.unlock() }
+        lock.lock()
         let path = Self.defaultURL
         let mtime = (try? path.resourceValues(forKeys: [.contentModificationDateKey]))?
             .contentModificationDate
+        var changed: [String] = []
         if mtime != lastMtime {
-            values = load()
+            let loaded = load()
+            changed = Self.changedNames(before: values, after: loaded)
+            values = loaded
             lastMtime = mtime
         }
+        lock.unlock()
+        Self.postChange(changed)
     }
+
+    /// Names whose effective value differs. Absent and empty are the same thing
+    /// (an empty slot is unconfigured either way), so the launch skeleton of
+    /// empty slots, or rewriting identical content, is not a change.
+    public static func changedNames(before: [String: String], after: [String: String]) -> [String] {
+        func effective(_ map: [String: String], _ name: String) -> String {
+            (map[name] ?? "").trimmingCharacters(in: .whitespaces)
+        }
+        return Set(before.keys).union(after.keys)
+            .filter { effective(before, $0) != effective(after, $0) }
+            .sorted()
+    }
+
+    /// Posts `.envStoreDidChange` with `userInfo["names"]` — only when something
+    /// really changed. Never called with the lock held.
+    private static func postChange(_ names: [String]) {
+        guard !names.isEmpty else { return }
+        NotificationCenter.default.post(
+            name: .envStoreDidChange, object: nil,
+            userInfo: [EnvStore.changedNamesKey: names])
+    }
+
+    /// `userInfo` key of `.envStoreDidChange`: the `[String]` of changed names.
+    public static let changedNamesKey = "names"
 
     private var lastMtime: Date?
 
     /// Writes `update` into .env, preserving comments and untouched keys.
     /// Values are quoted-safe: a value containing `"` is stored single-quoted.
     public func update(_ update: [String: String]) throws {
+        let changed = try writeLocked(update)
+        Self.postChange(changed)
+    }
+
+    private func writeLocked(_ update: [String: String]) throws -> [String] {
         lock.lock(); defer { lock.unlock() }
         let dir = Self.defaultURL.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -169,9 +203,39 @@ public final class EnvStore: @unchecked Sendable {
         if !text.hasSuffix("\n") { text += "\n" }
         try text.write(to: Self.defaultURL, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.defaultURL.path)
-        values = load()
+        let loaded = load()
+        let changed = Self.changedNames(before: values, after: loaded)
+        values = loaded
         lastMtime = (try? Self.defaultURL.resourceValues(forKeys: [.contentModificationDateKey]))?
             .contentModificationDate
+        return changed
+    }
+
+    /// Removes one key line from .env (a deleted custom provider's credential).
+    /// `update([key: ""])` cannot do this: the no-clobber rule ignores empty
+    /// writes, so the deleted provider's key used to stay in the file.
+    public func remove(_ name: String) throws {
+        let changed: [String] = try {
+            lock.lock(); defer { lock.unlock() }
+            guard let text = try? String(contentsOf: Self.defaultURL, encoding: .utf8) else { return [] }
+            let kept = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+                .filter { line in
+                    let trimmed = line.trimmingCharacters(in: .whitespaces)
+                    guard !trimmed.hasPrefix("#"), let eq = trimmed.firstIndex(of: "=") else { return true }
+                    return trimmed[..<eq].trimmingCharacters(in: .whitespaces) != name
+                }
+            var out = kept.joined(separator: "\n")
+            if !out.hasSuffix("\n") { out += "\n" }
+            try out.write(to: Self.defaultURL, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.defaultURL.path)
+            let loaded = load()
+            let diff = Self.changedNames(before: values, after: loaded)
+            values = loaded
+            lastMtime = (try? Self.defaultURL.resourceValues(forKeys: [.contentModificationDateKey]))?
+                .contentModificationDate
+            return diff
+        }()
+        Self.postChange(changed)
     }
 
     /// True when a stored raw value means "empty" — bare nothing or the two
@@ -209,11 +273,15 @@ public final class EnvStore: @unchecked Sendable {
         source.setEventHandler { [weak self] in
             guard let self else { return }
             self.lock.lock()
-            self.values = self.load()
+            let loaded = self.load()
+            // The app's own save already swapped these values in, so its echo
+            // here diffs to nothing and posts nothing.
+            let changed = Self.changedNames(before: self.values, after: loaded)
+            self.values = loaded
             self.lastMtime = (try? Self.defaultURL.resourceValues(forKeys: [.contentModificationDateKey]))?
                 .contentModificationDate
             self.lock.unlock()
-            NotificationCenter.default.post(name: .envStoreDidChange, object: nil)
+            Self.postChange(changed)
             // Atomic writes (our `update`, TextEdit's save) REPLACE the file —
             // the old fd now points at a dead inode, so resubscribe to keep
             // watching further edits.

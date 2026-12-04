@@ -53,10 +53,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             await self?.pull()
         }
         refreshTimer()
-        // .env edits change keys without restarts; re-status with them.
+        // .env edits change keys without restarts. EnvStore posts only when a
+        // value really changed, with the changed names: forget exactly those
+        // providers' cached answers (a rotated key applies now, not after the
+        // TTL) and pull normally, so other providers and the billable Z.ai
+        // probe keep their caches.
         NotificationCenter.default.addObserver(
             forName: .envStoreDidChange, object: nil, queue: .main
-        ) { [weak self] _ in
+        ) { [weak self] note in
+            let names = note.userInfo?[EnvStore.changedNamesKey] as? [String] ?? []
+            ProviderRegistry.invalidate(forEnvNames: Set(names))
             Task { @MainActor [weak self] in await self?.pull() }
         }
 

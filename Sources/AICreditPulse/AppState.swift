@@ -100,12 +100,30 @@ final class AppState: ObservableObject {
         }
     }
 
+    private var refreshPending = false
+    private var forcePending = false
+
+    /// One pull at a time. A request that arrives mid-pull is not dropped (a
+    /// key saved while a pull was in flight used to wait for the next timer):
+    /// it is coalesced into a single follow-up pull.
+    /// `force` = user "Refresh now": clears cached answers, but billable probes
+    /// keep their own TTL.
     @MainActor
     func refresh(force: Bool = false) async {
-        guard !isRefreshing else { return }
+        if isRefreshing {
+            refreshPending = true
+            forcePending = forcePending || force
+            return
+        }
         isRefreshing = true
-        defer { isRefreshing = false }
         if force { ProviderRegistry.clearCaches() }
         snapshot = await ProviderRegistry.snapshot()
+        isRefreshing = false
+        if refreshPending {
+            let followForce = forcePending
+            refreshPending = false
+            forcePending = false
+            await refresh(force: followForce)
+        }
     }
 }

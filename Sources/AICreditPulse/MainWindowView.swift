@@ -271,13 +271,14 @@ struct MainWindowView: View {
                         addingCustom = false
                         expandedID = nil
                         loadAll()
-                        Task { await app.refresh(force: true) }
+                        ProviderRegistry.invalidate(cacheKeyPrefix: "custom-\(config.id)")
+                        Task { await app.refresh() }
                     },
                     onCancel: { addingCustom = false },
                     onDelete: nil,
                     onKeySave: { envKey, key in
                         try? EnvStore.shared.update([envKey: key])
-                        Task { await app.refresh(force: true) }
+                        Task { await app.refresh() }
                     })
             } else {
                 Button {
@@ -335,21 +336,22 @@ struct MainWindowView: View {
                         }
                         try? CustomProviderStore.save(all)
                         loadAll()
-                        Task { await app.refresh(force: true) }
+                        ProviderRegistry.invalidate(cacheKeyPrefix: "custom-\(updated.id)")
+                        Task { await app.refresh() }
                     },
                     onCancel: { expandedID = nil },
                     onDelete: {
                         var all = CustomProviderStore.load()
                         all.removeAll { $0.id == config.id }
                         try? CustomProviderStore.save(all)
-                        // deactivate credential and clear the key
-                        try? EnvStore.shared.update([config.envKey: ""])
+                        // deactivate credential and remove the key line
+                        try? EnvStore.shared.remove(config.envKey)
                         loadAll()
-                        Task { await app.refresh(force: true) }
+                        Task { await app.refresh() }
                     },
                     onKeySave: { envKey, key in
                         try? EnvStore.shared.update([envKey: key])
-                        Task { await app.refresh(force: true) }
+                        Task { await app.refresh() }
                     })
                     .padding(.leading, 34)
                     .padding([.top, .bottom], 4)
@@ -416,7 +418,9 @@ struct MainWindowView: View {
                     if savedFlashKey == envKey { savedFlashKey = nil }
                 }
             }
-            Task { await app.refresh(force: true) }
+            // EnvStore's change notification drops this provider's cache;
+            // a normal pull keeps the others (and the billable probe) cached.
+            Task { await app.refresh() }
         } catch {
             saveError = "Couldn't write .env"
         }

@@ -21,35 +21,48 @@ enum HTTPError: Error {
     }
 }
 
-/// Cache entry: (storedAt, value). Ports `_cache[key] = (now, val)`.
+/// Cache entry: (storedAt, value, sticky). Ports `_cache[key] = (now, val)`.
+/// A sticky entry (a billable probe) survives a user "Refresh now".
 private final class CacheBox: @unchecked Sendable {
-    private var entries: [String: (Date, Any)] = [:]
+    private var entries: [String: (at: Date, value: Any, sticky: Bool)] = [:]
     private let lock = NSLock()
 
     func get(_ key: String, ttl: TimeInterval) -> (value: Any, age: TimeInterval)? {
         lock.lock(); defer { lock.unlock() }
-        guard let (at, value) = entries[key] else { return nil }
-        let age = Date().timeIntervalSince(at)
-        return age < ttl ? (value, age) : nil
+        guard let entry = entries[key] else { return nil }
+        let age = Date().timeIntervalSince(entry.at)
+        return age < ttl ? (entry.value, age) : nil
     }
 
     /// Stores a value and returns its storage instant — usage windows derived from
     /// `reset_after_seconds` are dated by the fetch, not by a later cache read.
-    func set(_ key: String, _ value: Any) -> Date {
+    @discardableResult
+    func set(_ key: String, _ value: Any, sticky: Bool = false) -> Date {
         let now = Date()
         lock.lock(); defer { lock.unlock() }
-        entries[key] = (now, value)
+        entries[key] = (now, value, sticky)
         return now
     }
 
     func storedAt(_ key: String) -> Date? {
         lock.lock(); defer { lock.unlock() }
-        return entries[key]?.0
+        return entries[key]?.at
     }
 
-    func clear() {
+    func contains(_ key: String) -> Bool {
         lock.lock(); defer { lock.unlock() }
-        entries.removeAll()
+        return entries[key] != nil
+    }
+
+    func clear(includeSticky: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        if includeSticky { entries.removeAll() } else { entries = entries.filter { $0.value.sticky } }
+    }
+
+    /// Drops `prefix` itself and every "prefix:route" entry, sticky ones included.
+    func invalidate(prefix: String) {
+        lock.lock(); defer { lock.unlock() }
+        entries = entries.filter { $0.key != prefix && !$0.key.hasPrefix(prefix + ":") }
     }
 }
 
@@ -60,7 +73,15 @@ enum ProviderHTTP {
     /// One cache for every adapter; entries are keyed per provider/route.
     private static let cache = CacheBox()
 
-    public static func clearCache() { cache.clear() }
+    /// User "Refresh now": drops cached answers but keeps sticky (billable)
+    /// entries inside their own TTL unless `includeSticky`.
+    public static func clearCache(includeSticky: Bool = false) { cache.clear(includeSticky: includeSticky) }
+
+    /// A provider's credential changed: forget all of its cached routes,
+    /// sticky probe entries included (they belonged to the old key).
+    public static func invalidate(prefix: String) { cache.invalidate(prefix: prefix) }
+
+    public static func isCached(_ key: String) -> Bool { cache.contains(key) }
 
     static func get(_ url: URL, headers: [String: String] = [:], timeout: TimeInterval = 10) async throws -> Any {
         var request = URLRequest(url: url, timeoutInterval: timeout)
@@ -122,7 +143,18 @@ enum ProviderHTTP {
         "token expired — run `claude` once to refresh",
         "no console session cookie",
         "console session expired - re-paste the cookie",
+        // Authored by the adapters below. Without these entries the sanitizer
+        // replaced them with "provider data unavailable", so the fix-it guidance
+        // ("run `opencode auth login`", …) never reached the user.
+        "OpenCode login expired — run `opencode auth login`",
+        "OpenCode credential refused or expired — run `opencode auth login`, or create a key in OpenCode Console",
+        "no Command Code login — run `commandcode login`",
+        "JSON path found no number",
+        "bad URL in custom provider settings",
     ]
+
+    /// Every reason the adapters may publish (for the smoke test).
+    public static var authoredVocabulary: Set<String> { authoredReasons }
 
     /// Passes through only text this module authored; anything else falls back.
     public static func sanitized(_ text: String, fallback: String = "provider data unavailable") -> String {
@@ -149,15 +181,20 @@ enum ProviderHTTP {
 
     /// Fresh-past-TTL read + retry on miss (ports `_cached`). `fetch` may throw;
     /// a failure is itself cached so a dead provider doesn't hammer its API.
-    static func cached<T>(_ key: String, ttl: TimeInterval = defaultTTL, fetch: @escaping @Sendable () async throws -> T) async -> Result<T, ProviderFailure> {
-        if let hit = cache.get(key, ttl: ttl) { return .success(hit.value as! T) }
+    static func cached<T>(_ key: String, ttl: TimeInterval = defaultTTL, sticky: Bool = false,
+                          fetch: @escaping @Sendable () async throws -> T) async -> Result<T, ProviderFailure> {
+        if let hit = cache.get(key, ttl: ttl) {
+            // A cached failure is stored as its reason String.
+            if let value = hit.value as? T { return .success(value) }
+            return .failure(ProviderFailure(reason: (hit.value as? String) ?? "provider data unavailable"))
+        }
         do {
             let value = try await fetch()
-            cache.set(key, value)
+            cache.set(key, value, sticky: sticky)
             return .success(value)
         } catch {
             let reason = safe(error)
-            cache.set(key, reason)
+            cache.set(key, reason, sticky: sticky)
             return .failure(ProviderFailure(reason: reason))
         }
     }

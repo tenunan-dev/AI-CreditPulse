@@ -1,7 +1,8 @@
 # AI CreditPulse
 
-A native macOS menu bar agent that shows **how much AI credit you have left** —
-plan allowance and pay-as-you-go balance — across 9 providers, at a glance.
+A native macOS menu bar agent — and a native Windows 11 tray agent — that shows
+**how much AI credit you have left**: plan allowance and pay-as-you-go balance
+across 9 providers, at a glance.
 
 You get a colored gauge in the menu bar (green → amber → red) that reflects the
 worst status of the providers you've chosen to watch. Click it for the full
@@ -12,8 +13,8 @@ language status ("unconfigured", "expired session", "limit reached", …).
 
 | Provider | Credentials used | Notes |
 |---|---|---|
-| Claude Code | OAuth token (keychain / `~/.claude` / `.env`) | 5h window + weekly usage |
-| Codex (ChatGPT) | `~/.codex/auth.json` (local CLI login) | wham/usage of GO plan etc. |
+| Claude Code | OAuth token (keychain / `~/.claude` or `$CLAUDE_CONFIG_DIR` / `.env`) | 5h window + weekly usage |
+| Codex (ChatGPT) | `~/.codex/auth.json` or `$CODEX_HOME/auth.json` (local CLI login) | wham/usage of GO plan etc. |
 | OpenRouter | `OPENROUTER_API_KEY` | plan + PAYG, credits |
 | DeepSeek | `DEEPSEEK_API_KEY` | PAYG balance (USD) |
 | Z.ai / GLM Coding | local Z.ai key from ZCode/OpenCode, or `GLM_API_KEY` (aliases: `ZAI_API_KEY`, `ZHIPU_API_KEY`) | plan windows + PAYG balance |
@@ -81,9 +82,39 @@ open .build/spm-app/AI\ CreditPulse.app
   **sandboxed** to a temp `.env` — it can never touch your real keys, and it
   checksums your real key file to prove it.
 
+## Windows 11
+
+The `windows/` tree is a native .NET 10 LTS/WPF port of the same agent:
+
+- Tray gauge + flyout (left click), menu (right click), double-click to open the
+  main window.
+- Normal taskbar button with a status overlay and jump-list tasks for Open /
+  Refresh / Quit.
+- Single-instance command forwarding, Start with Windows, and per-user settings.
+- Per-user NSIS installer (`AI-CreditPulse-Setup-0.2.0.exe`) with an uninstaller
+  registered in **Settings → Apps → Installed apps**; no administrator rights.
+- 71-check headless Core suite (runnable on Linux or Windows) plus an installer
+  smoke test in Windows CI.
+
+```powershell
+# Windows build host: .NET 10 SDK + NSIS 3
+powershell -ExecutionPolicy Bypass -File windows\scripts\build.ps1
+```
+
+```bash
+# Linux/CI cross-build
+cd windows && ./scripts/build.sh
+```
+
+The current Windows build is win-x64 and unsigned, so SmartScreen may warn until
+a signing certificate is applied. See [`windows/README.md`](windows/README.md)
+for install/uninstall details and
+[`docs/WINDOWS-PORT-PROPOSAL.md`](docs/WINDOWS-PORT-PROPOSAL.md) for the design
+rationale, risks and release checklist.
+
 ## Distribution
 
-`dist/AICreditPulse-<version>.zip` contains the built app. Unzip, drag to
+`dist/AICreditPulse-<version>.zip` contains the built macOS app. Unzip, drag to
 `/Applications` or `~/Applications`, launch once (see launch options) and
 paste your keys in the main window.
 
@@ -121,7 +152,9 @@ if you download the zip.
 - `Sources/AICreditPulseSmoke/` — headless smoke test.
 - `Scripts/build_app.sh` — app bundling; `Scripts/gen_icons.swift` — the
   status gauges; `Scripts/make_icon.swift` — the app icon/logo.
-- `dist/` — distributable zip (DMG from a GUI session).
+- `windows/` — Windows 11 port: Core library, WPF shell, smoke suite, NSIS
+  installer and build scripts.
+- `dist/` — distributable macOS zip (DMG from a GUI session).
 
 ## Documentation map
 
@@ -130,8 +163,12 @@ if you download the zip.
   troubleshooting)
 - [`docs/DEVELOPER.md`](docs/DEVELOPER.md) — architecture, build system,
   test strategy, macOS 26/27 sharp edges
+- [`docs/WINDOWS-PORT-PROPOSAL.md`](docs/WINDOWS-PORT-PROPOSAL.md) — Windows 11
+  stack decision, install/uninstall design, security, risks, release checklist
+- [`windows/README.md`](windows/README.md) — Windows build, install and data paths
 - [`SECURITY.md`](SECURITY.md) — credential sources, trust boundary, network
   destinations, and the 2026-11-09 Mimosa review
 - [`CHANGELOG.md`](CHANGELOG.md) — release history
 
-Version 0.1.0 · built with SPM, no Xcode project required.
+Version 0.1.0 (macOS) · Windows port 0.2.0 · macOS built with SPM, no Xcode
+project required.

@@ -95,8 +95,38 @@ public enum ProviderRegistry {
         }
     }
 
-    /// Clears every adapter's HTTP cache (public wrapper for the refresh-now path).
+    /// User "Refresh now": clears cached answers, keeping billable probes
+    /// (the Z.ai 1-token chat) inside their own TTL.
     public static func clearCaches() { ProviderHTTP.clearCache() }
+
+    /// The cache-key prefix an adapter stores its routes under.
+    public static func cacheKeyPrefix(_ adapter: any ProviderAdapter) -> String {
+        adapter is CustomProviderAdapter ? "custom-\(adapter.id)" : adapter.id
+    }
+
+    /// Forget one provider's cached routes (e.g. a custom provider whose URL or
+    /// JSON paths were just edited).
+    public static func invalidate(cacheKeyPrefix prefix: String) {
+        ProviderHTTP.invalidate(prefix: prefix)
+    }
+
+    /// Test/diagnostic access to the cache and the safe vocabulary.
+    public static func isCached(_ key: String) -> Bool { ProviderHTTP.isCached(key) }
+    public static func clearCaches(includeSticky: Bool) { ProviderHTTP.clearCache(includeSticky: includeSticky) }
+    public static var authoredVocabulary: Set<String> { ProviderHTTP.authoredVocabulary }
+    public static func sanitized(_ text: String) -> String { ProviderHTTP.sanitized(text) }
+
+    /// A credential changed in .env: forget exactly the providers that read
+    /// one of those names. Returns the affected provider ids.
+    @discardableResult
+    public static func invalidate(forEnvNames names: Set<String>) -> [String] {
+        var affected: [String] = []
+        for adapter in adapters where adapter.credentialHints.contains(where: names.contains) {
+            ProviderHTTP.invalidate(prefix: cacheKeyPrefix(adapter))
+            affected.append(adapter.id)
+        }
+        return affected
+    }
 
     /// One full pull: concurrent fetches, combined headline by unit (USD vs credits),
     /// exactly like the /summary route. MYR goes into neither bucket (detail-only).

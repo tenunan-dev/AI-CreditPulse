@@ -107,7 +107,7 @@ public struct CodexAdapter: ProviderAdapter {
     public let credentialHints: [String] = []
 
     public func fetch() async -> ProviderResult {
-        guard let auth = ModelStore.readJSON(Path.home + "/.codex/auth.json") else {
+        guard let auth = ModelStore.readJSON(Path.codexHome + "/auth.json") else {
             return .unavailable(id, label, kind: kind, unit: unit, error: "no ~/.codex/auth.json")
         }
         let tokens = auth["tokens"] as? [String: Any] ?? [:]
@@ -218,7 +218,7 @@ public struct ZAIAdapter: ProviderAdapter {
             && (quotaData["success"] as? Bool) == false
             && (quotaData["msg"] as? String ?? "").lowercased().contains("coding plan")
         if noPlan {
-            return await paygProbe(headers: headers)
+            return await paygProbe(headers: headers, key: quota.key)
         }
 
         guard let data = quotaData["data"] as? [String: Any],
@@ -257,10 +257,25 @@ public struct ZAIAdapter: ProviderAdapter {
             limitReached: false, unlimited: false)
     }
 
+    /// Stable, non-reversible tag for a credential (FNV-1a 64), so cache keys
+    /// never contain the key itself. In-memory only; not a security hash.
+    static func keyTag(_ key: String) -> String {
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in key.utf8 {
+            hash ^= UInt64(byte)
+            hash &*= 0x0000_0100_0000_01b3
+        }
+        return String(hash, radix: 16)
+    }
+
     /// PAYG probe: a 1-token chat classifies the wallet. Depleted is answered as an
     /// HTTP error carrying code 1113 / "insufficient balance"; funded completes.
-    private func paygProbe(headers: [String: String]) async -> ProviderResult {
-        let outcome: Result<ProbeSample, ProviderFailure> = await ProviderHTTP.cached("zai:probe", ttl: Self.probeTTL) {
+    private func paygProbe(headers: [String: String], key: String) async -> ProviderResult {
+        // The probe is a billable chat call. Its entry is keyed per credential
+        // (a rotated key misses it) and sticky (Refresh now does not buy a new
+        // probe inside the 15-minute TTL).
+        let cacheKey = "zai:probe:" + Self.keyTag(key)
+        let outcome: Result<ProbeSample, ProviderFailure> = await ProviderHTTP.cached(cacheKey, ttl: Self.probeTTL, sticky: true) {
             do {
                 let (status, json) = try await ProviderHTTP.postRaw(
                     URL(string: "https://api.z.ai/api/paas/v4/chat/completions")!,

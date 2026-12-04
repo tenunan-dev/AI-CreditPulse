@@ -12,7 +12,7 @@ enum ModelStore {
     static func claudeCredentials() -> (token: String, expiresAt: Date?, plan: String?)? {
         let now = Date()
         var entries: [[String: Any]] = []
-        if let fileDict = readJSON(Path.home + "/.claude/.credentials.json") {
+        if let fileDict = readJSON(Path.claudeHome + "/.credentials.json") {
             if let entry = (fileDict["claudeAiOauth"] as? [String: Any]), entry["accessToken"] != nil {
                 entries.append(entry)
             }
@@ -62,7 +62,7 @@ enum ModelStore {
 
     /// ~/.codex/auth.json → (access_token, account_id) (ports the codex adapter's lookup).
     static func codexAuth() -> (token: String, accountID: String?)? {
-        guard let auth = readJSON(Path.home + "/.codex/auth.json"),
+        guard let auth = readJSON(Path.codexHome + "/auth.json"),
               let tokens = auth["tokens"] as? [String: Any],
               let token = tokens["access_token"] as? String, !token.isEmpty else { return nil }
         return (token, tokens["account_id"] as? String)
@@ -259,4 +259,16 @@ enum ModelStore {
 
 enum Path {
     static var home: String { NSHomeDirectory() }
+
+    /// Claude Code's config dir: CLAUDE_CONFIG_DIR, else ~/.claude.
+    static var claudeHome: String { envDir("CLAUDE_CONFIG_DIR") ?? home + "/.claude" }
+
+    /// Codex CLI home: CODEX_HOME, else ~/.codex.
+    static var codexHome: String { envDir("CODEX_HOME") ?? home + "/.codex" }
+
+    private static func envDir(_ name: String) -> String? {
+        guard let value = ProcessInfo.processInfo.environment[name]?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+        return value
+    }
 }

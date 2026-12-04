@@ -38,8 +38,8 @@ Native macOS **menu bar agent** (no Dock icon):
 Ported 1:1 from the Hermes Provider Usage Plugin (`backend/plugin_api.py`):
 
 - **Claude** — OAuth usage from the official endpoints; credential ladder
-  keychain → `~/.claude` files → `.env` token; HTTP 401 ⇒ "expired credential".
-- **Codex** — wham/usage endpoint via `~/.codex/auth.json` (GO-plan semantics).
+  keychain → `~/.claude` (or `CLAUDE_CONFIG_DIR`) files → `.env` token; HTTP 401 ⇒ "expired credential".
+- **Codex** — wham/usage endpoint via `$CODEX_HOME/auth.json` (default `~/.codex`; GO-plan semantics).
 - **OpenCode** — key-cycling on 401/403 across `.env` keys plus the local CLI
   login (v2 SQLite `credential` table, v1 `auth.json`); expired logins are
   reported as "run `opencode auth login`". The plan badge comes from the
@@ -62,7 +62,22 @@ Shared plumbing lives in `ProviderHTTP.swift` (typed get/post, per-provider
 TTL cache with force-bypass, `sanitized`/`safe` logging, `ProviderFailure`).
 **Safe vocabulary sanitizer** is applied centrally in
 `ProviderResult.unavailable` (port of `_safe_reason`) — raw network error text
-never reaches the user.
+never reaches the user. **Every message an adapter authors must be listed in
+`authoredReasons`**, or the sanitizer silently replaces it with "provider data
+unavailable" (this hid the OpenCode/CommandCode login guidance until the smoke
+check that round-trips each one was added).
+
+Cache rules:
+- A cached failure is stored as its reason `String` and returned as
+  `.failure` on a hit. Never force-cast a cache hit; that trapped (crashed the
+  app) when a failure was read back inside the TTL.
+- `cached(_:sticky:)` marks billable probes (the Z.ai 1-token chat). *Refresh
+  now* (`clearCaches()`) keeps sticky entries inside their TTL; the probe key
+  includes a per-credential tag, so a rotated key is probed again.
+- `.envStoreDidChange` carries `userInfo["names"]`, the keys whose value
+  changed. `ProviderRegistry.invalidate(forEnvNames:)` drops exactly those
+  providers (cache prefix = provider id, or `custom-<id>`), and the app pulls
+  normally. Identical rewrites and the launch skeleton post nothing.
 
 ### EnvStore (EnvStore.swift)
 - Path: `~/Library/Application Support/AI CreditPulse/.env` (auto-created 0600),

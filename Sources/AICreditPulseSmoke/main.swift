@@ -163,6 +163,51 @@ check("empty update does NOT clobber an existing value",
 check("empty update creates a fresh empty slot",
       EnvStore.shared.key("SMOKE_FRESH_SLOT") == nil)
 
+// Change notifications carry exactly the names whose value changed; the launch
+// skeleton (empty slots) and identical rewrites post nothing.
+var notedNames: [String] = []
+let envObserver = NotificationCenter.default.addObserver(
+    forName: .envStoreDidChange, object: nil, queue: nil
+) { note in notedNames += note.userInfo?[EnvStore.changedNamesKey] as? [String] ?? [] }
+try EnvStore.shared.update(["SMOKE_SKELETON_KEY": "real-secret"])
+try EnvStore.shared.update(["SMOKE_SKELETON_KEY": "", "SMOKE_ANOTHER_SLOT": ""])
+check("identical/empty-slot writes post no change", notedNames.isEmpty)
+try EnvStore.shared.update(["SMOKE_SKELETON_KEY": "rotated-secret"])
+check("a rotated key is posted by name", notedNames == ["SMOKE_SKELETON_KEY"])
+notedNames = []
+try EnvStore.shared.remove("SMOKE_SKELETON_KEY")
+check("remove() deletes the key line and posts it",
+      EnvStore.shared.key("SMOKE_SKELETON_KEY") == nil && notedNames == ["SMOKE_SKELETON_KEY"])
+NotificationCenter.default.removeObserver(envObserver)
+check("absent and empty compare equal",
+      EnvStore.changedNames(before: ["A": ""], after: [:]).isEmpty)
+
+// Every message an adapter authors must survive the sanitizer. (OpenCode and
+// CommandCode guidance used to be replaced by "provider data unavailable".)
+let authored = [
+    "OpenCode login expired — run `opencode auth login`",
+    "OpenCode credential refused or expired — run `opencode auth login`, or create a key in OpenCode Console",
+    "no Command Code login — run `commandcode login`",
+    "JSON path found no number",
+    "bad URL in custom provider settings",
+]
+check("adapter-authored guidance passes the sanitizer",
+      authored.allSatisfy { ProviderRegistry.sanitized($0) == $0 })
+check("foreign text is still replaced",
+      ProviderRegistry.sanitized("upstream says: sk-secret") == "provider data unavailable")
+let loginRows = authored.prefix(3).map {
+    ProviderResult.unavailable("x", "X", kind: .usage, unit: "%", error: $0)
+}
+check("missing/expired local logins read idle (grey), not red",
+      loginRows.allSatisfy(\.isUnconfigured) &&
+      ProviderRegistry.MenubarStatus.worst(of: Array(loginRows)) == .grey)
+
+// Cache rules: Refresh now keeps billable (sticky) probes; a key change
+// invalidates exactly that provider.
+ProviderRegistry.clearCaches(includeSticky: true)
+check("cache prefix for custom providers",
+      ProviderRegistry.cacheKeyPrefix(CustomProviderAdapter(config)) == "custom-relay-test")
+
 // `.left` semantics inversion: a row reporting 95% LEFT must threshold as
 // nearly exhausted (95% consumed), never naive-anything; the raw .used row at
 // 95 consumed is red by design.
@@ -221,6 +266,18 @@ if !allRowsHonest {
 }
 check("every provider row honest (ok or safe vocabulary)", allRowsHonest)
 if !allRowsHonest { exit(1) }
+
+// Regression: a cached FAILURE (stored as its reason String) was force-cast
+// to the success type on the next read inside the TTL — a trap that crashed
+// the app when the dropdown reopened within 2 minutes of a provider error.
+let secondSnapshot = await ProviderRegistry.snapshot()
+check("second pull inside the TTL reads cached failures without crashing",
+      secondSnapshot.providers.count == snapshot.providers.count)
+check("Refresh now keeps the sticky probe entry; key change drops it", {
+    ProviderRegistry.clearCaches()
+    let affected = ProviderRegistry.invalidate(forEnvNames: ["GLM_API_KEY"])
+    return affected == ["zai"]
+}())
 
 // MARK: 3. A live cross-check with a configured key (no key on this machine fails gracefully)
 

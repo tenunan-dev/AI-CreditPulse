@@ -78,7 +78,12 @@ public struct ProviderResult: Sendable, Equatable {
              "no apiKey in auth.json", "no ~/.codex/auth.json",
              "no ~/.commandcode/auth.json", "no console session cookie",
              "console session expired - re-paste the cookie",
-             "token expired — run `claude` once to refresh":
+             "token expired — run `claude` once to refresh",
+             // A local CLI login that is missing or expired is idle (grey), not
+             // an alarm: the fix is to sign in again, nothing is failing.
+             "OpenCode login expired — run `opencode auth login`",
+             "OpenCode credential refused or expired — run `opencode auth login`, or create a key in OpenCode Console",
+             "no Command Code login — run `commandcode login`":
             return true
         default: return false
         }
