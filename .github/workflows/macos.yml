@@ -47,6 +47,19 @@ jobs:
           codesign --verify --deep "$APP"
           ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/AICreditPulse-macOS.zip"
 
+      - name: Launch check (app starts and its delegate runs)
+        run: |
+          ENV_FILE="$HOME/Library/Application Support/AI CreditPulse/.env"
+          rm -f "$ENV_FILE"
+          "./.build/spm-app/AI CreditPulse.app/Contents/MacOS/AI CreditPulse" &
+          PID=$!
+          sleep 15
+          kill -0 "$PID" || { echo "app exited early"; exit 1; }
+          # applicationDidFinishLaunching writes the key-file skeleton.
+          test -f "$ENV_FILE" || { echo "delegate never ran: no .env skeleton"; kill "$PID"; exit 1; }
+          grep -q '^OPENROUTER_API_KEY=' "$ENV_FILE"
+          kill "$PID"
+
       - name: Upload app
         uses: actions/upload-artifact@v7
         with:

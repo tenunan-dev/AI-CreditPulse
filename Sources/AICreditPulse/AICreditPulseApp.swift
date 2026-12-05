@@ -20,8 +20,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // LSUIElement is in the Info.plist; set the policy explicitly too so a
         // bare-binary launch never grows a Dock icon.
         app.setActivationPolicy(.accessory)
-        app.delegate = AppDelegate()
-        app.run()
+        // NSApplication.delegate is WEAK: assigning a temporary lets it be freed
+        // at once (no status item, no window). Hold it for the whole run.
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        withExtendedLifetime(delegate) { app.run() }
     }
 
     private var refreshTask: Task<Void, Never>?

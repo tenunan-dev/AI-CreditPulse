@@ -27,11 +27,11 @@ mkdir -p "$SWIFT_SCRATCH"
 cd "$ROOT"
 swift build --scratch-path "$SWIFT_SCRATCH" -c "$CONFIG" 2>&1 || exit 1
 
-BIN_DIR=".build/$(uname -m)-apple-macosx/$CONFIG"
-[[ -x "$BIN_DIR/AICreditPulse" ]] || BIN_DIR="$SWIFT_SCRATCH/out/Products/$([ "$CONFIG" = release ] && echo Release || echo Debug)"
+# Ask SwiftPM where this build landed: the layout differs between toolchains,
+# and guessing could miss it or pick up a stale binary from .build/.
+BIN_DIR="$(swift build --scratch-path "$SWIFT_SCRATCH" -c "$CONFIG" --show-bin-path)"
 BIN="$BIN_DIR/AICreditPulse"
-[[ -x "$BIN" ]] || BIN="$SWIFT_SCRATCH/out/Products/$([ "$CONFIG" = release ] && echo Release || echo Debug)/AICreditPulse"
-[[ -x "$BIN" ]] || { echo "executable not found" >&2; exit 1; }
+[[ -x "$BIN" ]] || { echo "executable not found at $BIN" >&2; exit 1; }
 
 rm -rf "$APP_DIR"
 mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Resources"
@@ -66,12 +66,11 @@ printf 'APPL????' > "$CONTENTS/PkgInfo"
 # via the manual bundle locator (MenubarIcon.resourcesBundle) live inside it.
 # Copy the bundle whole, then also flatten its PNGs into Resources so a
 # Bundle.main fallback can serve the icons if the bundle ever goes missing.
-ICON_BUNDLE="$(find "$SWIFT_SCRATCH/out/Products" -name "AICreditPulse_AICreditPulseCore.bundle" 2>/dev/null | head -1)"
-if [[ -n "$ICON_BUNDLE" ]]; then
-  cp -R "$ICON_BUNDLE" "$CONTENTS/Resources/"
-  ICON_BUNDLE_DIR="$ICON_BUNDLE/Contents/Resources/Resources"
-  cp "$ICON_BUNDLE_DIR"/icon-*.png "$CONTENTS/Resources/" 2>/dev/null || true
-fi
+ICON_BUNDLE="$BIN_DIR/AICreditPulse_AICreditPulseCore.bundle"
+[[ -d "$ICON_BUNDLE" ]] || { echo "resource bundle not found at $ICON_BUNDLE" >&2; exit 1; }
+cp -R "$ICON_BUNDLE" "$CONTENTS/Resources/"
+# Flat or Contents/Resources bundle layout, depending on the toolchain.
+find "$ICON_BUNDLE" -name 'icon-*.png' -exec cp {} "$CONTENTS/Resources/" \;
 # Belt & braces: strip any sync-service metadata that could taint the
 # bundle's signature; the icons must remain pixel-real (the smoke test's ink
 # check is what guarantees they draw).

@@ -152,6 +152,13 @@ pass and signing are done (see `docs/WINDOWS-PORT-PROPOSAL.md` §15).
   the line.
 - `CODEX_HOME` and `CLAUDE_CONFIG_DIR` are honoured for the Codex and Claude
   Code local logins.
+- **App delegate could be freed at launch:** `app.delegate = AppDelegate()`
+  assigned a temporary to a weak property (flagged by the compiler). It is now
+  held for the whole run.
+- **`build_app.sh` failed silently on a clean machine** and could package a
+  stale binary; it now asks SwiftPM for the build's own output folder.
+- **macOS CI** (`.github/workflows/macos.yml`): builds all targets, runs the
+  smoke suite, packages the `.app`, checks its signature and that it launches.
 
 ### Security
 - Added `SECURITY.md`: credential-source table, read-only guarantees, storage
