@@ -75,6 +75,8 @@ pass and signing are done (see `docs/WINDOWS-PORT-PROPOSAL.md` §15).
   not size the fill. The CI self-test now measures it.
 - **Monthly caption cut off in the flyout:** the three windows now share the
   width equally.
+- **Unticked providers stayed in the flyout** (only dimmed). They now leave it,
+  as in the macOS dropdown; tick them again in the main window.
 
 ### Fixed (review rev. 2, before any release)
 - **Runtime:** retargeted from .NET 8 (out of support since 2026-11-10) to

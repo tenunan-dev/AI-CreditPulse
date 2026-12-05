@@ -41,12 +41,19 @@
                 <Border Height="1" Background="{DynamicResource Divider}" Margin="0,11,0,9" />
             </StackPanel>
 
+            <TextBlock Grid.Row="1" Text="No providers shown — tick rows in the main window"
+                       HorizontalAlignment="Center" Margin="0,8"
+                       Foreground="{DynamicResource TextSecondary}"
+                       Visibility="{Binding HasShownRows, Converter={StaticResource InverseBoolToVisibility}}" />
+
             <ScrollViewer Grid.Row="1" MaxHeight="470" VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled">
                 <ItemsControl ItemsSource="{Binding AllRows}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Padding="0,6" Opacity="{Binding IsVisible, Converter={StaticResource BoolToOpacity}}">
+                            <!-- Unticked providers leave the flyout (as in the macOS
+                                 dropdown); tick them again in the main window. -->
+                            <Border Padding="0,6" Visibility="{Binding IsVisible, Converter={StaticResource BoolToVisibility}}">
                                 <StackPanel>
                                     <Grid>
                                         <Grid.ColumnDefinitions>

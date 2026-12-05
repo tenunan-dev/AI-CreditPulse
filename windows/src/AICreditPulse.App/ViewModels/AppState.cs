@@ -49,6 +49,8 @@ public sealed class AppState : ObservableObject
     public double CombinedUsd { get; private set; }
     public double CombinedCredits { get; private set; }
     public string TotalText { get; private set; } = "—";
+    /// <summary>False when every provider is unticked.</summary>
+    public bool HasShownRows { get; private set; } = true;
     public MenubarStatus WorstStatus { get; private set; } = MenubarStatus.Grey;
     public Brush StatusBrush => WorstStatus switch
     {
@@ -225,6 +227,8 @@ public sealed class AppState : ObservableObject
             .Sum(p => p.Value ?? 0), 2);
 
         TotalText = ProviderPresentation.TotalText(CombinedUsd, CombinedCredits);
+        HasShownRows = BuiltinRows.Any(r => r.IsVisible) || CustomItems.Any(c => !c.IsNew && c.IsVisible);
+        OnPropertyChanged(nameof(HasShownRows));
         WorstStatus = MenubarStatusMath.Worst(visible);
 
         OnPropertyChanged(nameof(CombinedUsd));

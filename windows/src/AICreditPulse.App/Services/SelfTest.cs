@@ -118,7 +118,18 @@ public static class SelfTest
             Check("usage bars fill to their percentage",
                 fills.Count == 3 && Math.Abs(fills[0] - 0.48) < 0.05 && fills[1] > 0.95 && Math.Abs(fills[2] - 0.93) < 0.05,
                 string.Join(" / ", fills.Select(f => f.ToString("0.00"))));
+            int ShownRows() => Descendants<CheckBox>(host).Count(c => c.IsVisible);
+            var hidden = state.BuiltinRows.Skip(3).ToList();
+            foreach (var row in hidden) row.IsVisible = false;
+            await Idle();
+            host.UpdateLayout();
+            Check("unticked providers leave the flyout", ShownRows() == 3, ShownRows().ToString());
             SavePng((FrameworkElement)host.Content, Path.ChangeExtension(Path.GetFullPath(reportPath), ".png"));
+            foreach (var row in state.BuiltinRows) row.IsVisible = false;
+            await Idle();
+            Check("all unticked is reported", ShownRows() == 0 && !state.HasShownRows);
+            foreach (var row in state.BuiltinRows) row.IsVisible = true;
+            await Idle();
             host.Close();
 
             foreach (var mode in new[] { ThemeManager.Mode.Dark, ThemeManager.Mode.HighContrast, ThemeManager.Mode.Light })
