@@ -70,6 +70,12 @@ pass and signing are done (see `docs/WINDOWS-PORT-PROPOSAL.md` §15).
   remaining Windows QA/signing work; `windows/README.md` covers build and data
   paths.
 
+### Fixed (first Windows 11 desktop run)
+- **Usage bars never filled:** the bar template lacked `PART_Track`, so WPF did
+  not size the fill. The CI self-test now measures it.
+- **Monthly caption cut off in the flyout:** the three windows now share the
+  width equally.
+
 ### Fixed (review rev. 2, before any release)
 - **Runtime:** retargeted from .NET 8 (out of support since 2026-11-10) to
   .NET 10 LTS (supported to 2028-11-14); the SDK is pinned by `windows/global.json`.

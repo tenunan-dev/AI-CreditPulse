@@ -221,7 +221,8 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ProgressBar">
                     <Grid>
-                        <Border Background="{DynamicResource Track}" CornerRadius="4" />
+                        <!-- PART_Track is required: without it WPF never sizes PART_Indicator. -->
+                        <Border x:Name="PART_Track" Background="{DynamicResource Track}" CornerRadius="4" />
                         <Border x:Name="PART_Indicator" HorizontalAlignment="Left"
                                 Background="{TemplateBinding Foreground}" CornerRadius="4" />
                     </Grid>

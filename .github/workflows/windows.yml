@@ -53,5 +53,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: AI-CreditPulse-selftest
-          path: windows/dist/selftest.json
+          path: |
+            windows/dist/selftest.json
+            windows/dist/selftest.png
           if-no-files-found: warn

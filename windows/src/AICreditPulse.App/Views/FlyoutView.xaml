@@ -84,23 +84,23 @@
                                                   Visibility="{Binding HasWindows, Converter={StaticResource BoolToVisibility}}">
                                         <ItemsControl.ItemsPanel>
                                             <ItemsPanelTemplate>
-                                                <StackPanel Orientation="Horizontal" />
+                                                <UniformGrid Rows="1" Columns="3" />
                                             </ItemsPanelTemplate>
                                         </ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
-                                                    <TextBlock Text="{Binding Label}" FontSize="9.5"
+                                                <DockPanel Margin="0,0,10,0">
+                                                    <TextBlock DockPanel.Dock="Left" Text="{Binding Label}" FontSize="9.5"
                                                                Foreground="{DynamicResource TextSecondary}"
                                                                VerticalAlignment="Center" />
-                                                    <ProgressBar Style="{StaticResource UsageBar}" Width="58"
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Caption}" FontSize="9.5"
+                                                               Foreground="{DynamicResource TextSecondary}"
+                                                               VerticalAlignment="Center" />
+                                                    <ProgressBar Style="{StaticResource UsageBar}"
                                                                  AutomationProperties.Name="{Binding Caption}"
-                                                                 Height="6" Margin="4,0,4,0" Value="{Binding Percent}"
+                                                                 Height="6" Margin="4,0,4,0" Value="{Binding Percent, Mode=OneWay}"
                                                                  Foreground="{Binding BarBrush}" />
-                                                    <TextBlock Text="{Binding Caption}" FontSize="9.5"
-                                                               Foreground="{DynamicResource TextSecondary}"
-                                                               VerticalAlignment="Center" />
-                                                </StackPanel>
+                                                </DockPanel>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>

@@ -114,7 +114,7 @@
                                                                VerticalAlignment="Center" />
                                                     <ProgressBar Style="{StaticResource UsageBar}" Width="100"
                                                                  AutomationProperties.Name="{Binding Caption, StringFormat={}{0}}"
-                                                                 Margin="5,0" Value="{Binding Percent}"
+                                                                 Margin="5,0" Value="{Binding Percent, Mode=OneWay}"
                                                                  Foreground="{Binding BarBrush}" />
                                                     <TextBlock Text="{Binding Caption}" FontSize="10"
                                                                Foreground="{DynamicResource TextSecondary}"
