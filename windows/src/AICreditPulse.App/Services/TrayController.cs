@@ -70,6 +70,7 @@ public sealed class TrayController : IDisposable
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         _icon.TrayBalloonTipClicked += (_, _) => _openDashboard();
         _state.StateChanged += OnStateChanged;
+        _state.AlertsRaised += OnAlerts;
         _lastStatus = _state.WorstStatus;
     }
 
@@ -114,6 +115,14 @@ public sealed class TrayController : IDisposable
     }
 
     private void OnStateChanged(object? sender, EventArgs e) => Update();
+
+    // One notification per refresh; Windows truncates long balloon text.
+    private void OnAlerts(object? sender, IReadOnlyList<Core.LimitAlert> alerts)
+    {
+        var text = string.Join("\n", alerts.Select(a => $"{a.Label}: {a.Message}"));
+        ShowBalloon("AI CreditPulse — provider at its limit",
+            text.Length <= 250 ? text : text[..247] + "…");
+    }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e) =>
         System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
@@ -178,6 +187,7 @@ public sealed class TrayController : IDisposable
         if (_disposed) return;
         _disposed = true;
         _state.StateChanged -= OnStateChanged;
+        _state.AlertsRaised -= OnAlerts;
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         _icon?.Dispose();
         _icon = null;

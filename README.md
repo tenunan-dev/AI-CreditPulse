@@ -93,7 +93,7 @@ The `windows/` tree is a native .NET 10 LTS/WPF port of the same agent:
 - Single-instance command forwarding, Start with Windows, and per-user settings.
 - Per-user NSIS installer (`AI-CreditPulse-Setup-0.2.0.exe`) with an uninstaller
   registered in **Settings → Apps → Installed apps**; no administrator rights.
-- 71-check headless Core suite (runnable on Linux or Windows) plus an installer
+- 78-check headless Core suite (runnable on Linux or Windows) plus an installer
   smoke test in Windows CI.
 
 ```powershell

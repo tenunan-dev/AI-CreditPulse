@@ -351,6 +351,8 @@
                                   IsChecked="{Binding ShowWindowOnLaunch, Mode=TwoWay}" Margin="0,4" />
                         <CheckBox Content="Stay hidden when Windows auto-starts at sign-in"
                                   IsChecked="{Binding HideWindowAtLoginLaunch, Mode=TwoWay}" Margin="0,4" />
+                        <CheckBox Content="Notify me when a shown provider turns red (limit, empty balance, 90% used)"
+                                  IsChecked="{Binding LimitAlertsEnabled, Mode=TwoWay}" Margin="0,4" />
                         <CheckBox Content="Keep on the taskbar (closing minimises instead of hiding to the tray)"
                                   IsChecked="{Binding KeepOnTaskbar, Mode=TwoWay}" Margin="0,4" />
                     </StackPanel>

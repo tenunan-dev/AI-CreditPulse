@@ -37,6 +37,9 @@ public sealed class AppState : ObservableObject
 
     public event EventHandler? StateChanged;
 
+    /// <summary>Raised after a refresh when alerts are on and something newly turned red.</summary>
+    public event EventHandler<IReadOnlyList<LimitAlert>>? AlertsRaised;
+
     public bool IsRefreshing
     {
         get => _refreshing;
@@ -182,6 +185,7 @@ public sealed class AppState : ObservableObject
             }
             UpdateTotals();
             UpdateConfigured();
+            CheckAlerts();
         }
         catch (Exception)
         {
@@ -433,6 +437,32 @@ public sealed class AppState : ObservableObject
             Settings.Save();
             OnPropertyChanged();
         }
+    }
+
+    public bool LimitAlertsEnabled
+    {
+        get => Settings.LimitAlertsEnabled;
+        set
+        {
+            if (Settings.LimitAlertsEnabled == value) return;
+            Settings.LimitAlertsEnabled = value;
+            // Switching on reports whatever is red right now.
+            Settings.AlertState.Clear();
+            Settings.Save();
+            OnPropertyChanged();
+            if (value) CheckAlerts();
+        }
+    }
+
+    private void CheckAlerts()
+    {
+        if (!Settings.LimitAlertsEnabled) return;
+        var visible = BuiltinRows.Where(r => r.IsVisible && r.Result is not null).Select(r => r.Result!)
+            .Concat(CustomItems.Where(c => !c.IsNew && c.IsVisible && c.Result is not null).Select(c => c.Result!));
+        var before = Settings.AlertState.ToList();
+        var alerts = LimitAlerts.Evaluate(visible, Settings.AlertState, DateTimeOffset.UtcNow);
+        if (!before.SequenceEqual(Settings.AlertState)) Settings.Save();
+        if (alerts.Count > 0) AlertsRaised?.Invoke(this, alerts);
     }
 
     public bool KeepOnTaskbar

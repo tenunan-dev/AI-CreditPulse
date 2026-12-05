@@ -13,6 +13,7 @@ on a Windows desktop, so it must not be distributed yet (§15).
 | 2 | 2026-12-04 | Review: retarget to .NET 10 LTS, five defects, corrected signing/SmartScreen and tray-placement claims, folder publish instead of single-file, taskbar-presence option, revised plan |
 | 2.1 | 2026-12-04 | R1 implemented and verified (see §10, §11) |
 | 2.2 | 2026-12-04 | First Windows CI run green; R2 UX items and R3 UI self-test implemented |
+| 2.3 | 2026-12-05 | Limit notifications (off by default); macOS CI on a real Mac, which found and led to fixes for `build_app.sh` and the app-delegate lifetime |
 
 ## 1. Executive summary
 
@@ -391,7 +392,7 @@ committed.
 |---|---|---|
 | 0–3 | Stack, Core port, WPF shell, installer baseline | done |
 | **R1** | **Fixes:** .NET 10 retarget, SQLite pin, OpenRouter bug + fixture, installer dir guard/scoped delete/graceful quit, folder publish, single data-folder name, refresh/probe cache rules, gitignore + CHANGELOG status (+ `CODEX_HOME`/`CLAUDE_CONFIG_DIR` from R2, + installer smoke from R3) | **done** |
-| R2 | UX additions: Keep on taskbar (default off), taskbar-edge flyout placement, DPI tray icon, live theme + high contrast, automation names, custom-URL warning | **done**. Explicit AppUserModelID dropped (see below); red-threshold notifications await your decision |
+| R2 | UX additions: Keep on taskbar (default off), taskbar-edge flyout placement, DPI tray icon, live theme + high contrast, automation names, custom-URL warning | **done**. Explicit AppUserModelID dropped (see below); red-threshold notifications added in rev. 2.3, off by default |
 | R3 | UI self-test (`--selftest`) + installer smoke in Windows CI | **done**. FlaUI not added (see below) |
 | 4 | Windows 11 QA on a real desktop against §13 | 2–3 days |
 | 5 | Artifact Signing, Release workflow, checksums, release notes | 1 day (+ identity validation lead time) |
@@ -492,13 +493,10 @@ validation and add the credentials as GitHub Actions secrets; I will then add th
 signing step for the app, uninstaller and Setup EXE. After that, repeat the
 install on a VM with Smart App Control **on**.
 
-**One product decision for you:** do you want an alert when a visible provider
-turns red (limit reached, wallet depleted, or a window at 90% or more)? It would
-be off by default and fire at most once per provider per reset window.
-
-**macOS build check (yours, on a Mac).** The macOS provider fixes were
-type-checked and exercised on Linux, but the AppKit app and its smoke binary
-need `./Scripts/build_app.sh release` and the smoke run on a Mac.
+**macOS check (yours, short).** The *macOS build* workflow now builds, smoke
+tests, packages and launch-checks the app on a GitHub Mac runner. What it cannot
+see is the menu bar: download the `AI-CreditPulse-macOS` artifact, confirm the
+gauge appears and the dropdown opens, and report anything odd.
 
 ARM64, winget and MSIX/Store remain optional, at about half a day each once you
 want them. I recommend winget first.

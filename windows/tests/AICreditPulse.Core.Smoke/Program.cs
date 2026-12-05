@@ -317,6 +317,31 @@ try
     Check("never overwrites an existing product folder",
         !EnvStore.MigrateLegacyDirectory(legacyDir, targetDir) && Directory.Exists(legacyDir));
 
+    Section("Limit alerts");
+    var t0 = DateTimeOffset.Parse("2026-12-05T00:00:00Z");
+    var muted = new Dictionary<string, DateTimeOffset?>();
+    ProviderResult Window(double pct, DateTimeOffset? reset) => new()
+    {
+        Id = "w", Label = "W", Kind = ProviderKind.Usage, Unit = "%", Ok = true,
+        PrimaryUsagePercent = pct, NextResetAt = reset,
+    };
+    int Count(ProviderResult row, DateTimeOffset at) => LimitAlerts.Evaluate(new[] { row }, muted, at).Count;
+    var reset1 = t0.AddHours(5);
+    Check("below 90 is silent", Count(Window(89, reset1), t0) == 0);
+    Check("reaching 90 alerts once", Count(Window(90, reset1), t0) == 1 && Count(Window(97, reset1), t0.AddHours(1)) == 0);
+    Check("dipping and returning inside the window stays quiet",
+        Count(Window(80, reset1), t0.AddHours(2)) == 0 && Count(Window(95, reset1), t0.AddHours(3)) == 0);
+    Check("the next window alerts again", Count(Window(95, reset1.AddHours(5)), reset1.AddMinutes(1)) == 1);
+    muted.Clear();
+    Check("a failed pull neither alerts nor re-arms",
+        Count(Balance(0), t0) == 1 &&
+        Count(ProviderResult.Unavailable("b", "B", ProviderKind.Balance, "USD", "provider unreachable"), t0) == 0 &&
+        Count(Balance(0), t0) == 0);
+    Check("recovery re-arms when there is no reset time", Count(Balance(5), t0) == 0 && Count(Balance(0), t0) == 1);
+    muted.Clear();
+    Check("free plans and unlimited keys stay quiet",
+        Count(Balance(0, "Free"), t0) == 0 && Count(Balance(0, unlimited: true), t0) == 0);
+
     Section("Provider registry");
     Check("nine builtins", ProviderRegistry.Builtin.Count == 9);
     Check("adapter ids are unique",

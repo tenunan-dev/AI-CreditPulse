@@ -26,6 +26,10 @@ public sealed class AppSettings
     /// macOS menu-bar agent. On: closing minimises it, so the taskbar button,
     /// its status overlay and jump list stay visible at all times.</summary>
     public bool KeepOnTaskbar { get; set; }
+    /// <summary>Notify when a visible provider turns red. Off by default.</summary>
+    public bool LimitAlertsEnabled { get; set; }
+    /// <summary>Which alerts are muted, and until when (see LimitAlerts).</summary>
+    public Dictionary<string, DateTimeOffset?> AlertState { get; set; } = new();
 
     public static string PathName => Path.Combine(EnvStore.DataDirectory, "settings.json");
 
@@ -56,6 +60,7 @@ public sealed class AppSettings
     {
         if (RefreshMinutes is not (2 or 5 or 10)) RefreshMinutes = 2;
         VisibleProviderIds ??= [];
+        AlertState ??= new();
         VisibleProviderIds = VisibleProviderIds
             .Where(id => !string.IsNullOrWhiteSpace(id))
             .Distinct(StringComparer.Ordinal)

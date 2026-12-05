@@ -38,7 +38,7 @@ pass and signing are done (see `docs/WINDOWS-PORT-PROPOSAL.md` §15).
   optional Run-key startup, and a registered uninstaller in Settings → Apps.
   Uninstall can also remove the saved keys/settings. Silent `/S` install and
   uninstall supported.
-- **71-check headless Core suite** runnable on Linux and Windows; covers env-store
+- **78-check headless Core suite** runnable on Linux and Windows; covers env-store
   round-trip/no-clobber/newline rules, change events, cache rules, status
   thresholds, left/used semantics, date/number normalization, JSON paths, safe
   error vocabulary, custom-provider persistence, canned-response fixtures for
@@ -49,6 +49,9 @@ pass and signing are done (see `docs/WINDOWS-PORT-PROPOSAL.md` §15).
 - **UI self-test in CI** — `AICreditPulse.exe --selftest` renders the main
   window with every editor expanded and the flyout, cycles the palettes and
   fails on any WPF data-binding error, against a throwaway data folder.
+- **Limit notifications** (General, off by default) — when a shown provider
+  reaches a limit, empties a paid balance or hits 90% of a window; once per
+  reset window, remembered across restarts. Failed fetches never notify.
 - **Keep on taskbar** (General, off by default) — closing the window minimises
   it, so the taskbar button, status overlay and jump list stay visible.
 - **Windows 11 flyout placement** — the flyout opens against the taskbar edge of

@@ -12,6 +12,9 @@ same nine providers as the macOS menu-bar app.
   want the window one click away; Windows does not permit apps to pin themselves.
 - **Main window** — combined balance, one status row per provider, show/hide
   ticks, per-row credential editors, custom URL providers, and General settings.
+- **Limit notifications** (General, off by default) — one notification per reset
+  window when a shown provider reaches a limit, empties a paid balance or hits
+  90% of a window.
 - **Keep on taskbar** (General, off by default) — closing the window minimises it
   instead of hiding it, so the taskbar button, overlay and jump list stay visible.
 - **Light, dark and high contrast** follow Windows live; the tray icon is drawn at
@@ -69,7 +72,7 @@ dotnet run --project tests/AICreditPulse.Core.Smoke -c Release
 ```
 
 It uses a temporary `.env` and home folder, and canned provider responses, so it
-never touches the real key file, real CLI logins or the network. The 71 checks
+never touches the real key file, real CLI logins or the network. The 78 checks
 cover the env-store round trip, no-clobber rule and change events, the cache
 rules (including the billable Z.ai probe), status thresholds, left/used
 semantics, JSON paths, safe error vocabulary, custom-provider persistence,
@@ -174,7 +177,7 @@ windows/
   AI-CreditPulse.sln
   src/AICreditPulse.Core/          provider contracts, 9 adapters, HTTP cache, .env, custom providers
   src/AICreditPulse.App/           WPF shell: tray, flyout, main window, taskbar, startup
-  tests/AICreditPulse.Core.Smoke/  headless 71-check suite (runs on Linux and Windows)
+  tests/AICreditPulse.Core.Smoke/  headless 78-check suite (runs on Linux and Windows)
   installer/AI-CreditPulse.nsi     NSIS per-user Setup + Uninstall
   scripts/build.sh / build.ps1     cross-build / Windows build (+ install manifest)
   scripts/installer-smoke.ps1      CI: silent install / upgrade / uninstall checks
