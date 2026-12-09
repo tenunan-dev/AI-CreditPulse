@@ -1,6 +1,5 @@
 # AGENTS.md — `AI-CreditPulse`
 
-## Standing Deployment Policy
-- **No GitHub deployments:** Do not configure or use GitHub Actions deployment pipelines, GitHub-hosted deploy triggers, or GitHub-based release workflows.
-- **Mini PC is the deploy host:** GitHub is source control only. Run all builds, verification checks, and deployments directly from the Mini PC.
-- Existing `.github/workflows/{macos.yml,windows.yml}` are OS-specific build/artifact verification workflows only; do not convert them into deployment or release pipelines.
+## Standing GitHub & Deployment Policy
+- **No GitHub CI or deployments:** Do not configure or run anything on GitHub Actions (no CI, tests, builds, scheduled jobs, releases, or deployments).
+- **GitHub is code & docs storage only:** Run all builds, tests, verification checks, and deployments directly from the Mini PC.
